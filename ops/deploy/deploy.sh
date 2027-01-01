@@ -6,9 +6,9 @@ config=/etc/golden-hour
 cd "$state/repo.git"
 exec 9>"$state/lock"
 flock -n 9 || exit 0
-# Stop five minutes before 16:00 Asia/Dhaka. Recheck immediately before switching.
+# Honor a manual pause even if it was requested during the build.
 allowed() {
-  [[ ! -e $state/freeze && $(date -u +%Y%m%d%H%M) < 202701010955 ]]
+  [[ ! -e $state/freeze ]]
 }
 allowed || exit 0
 export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8'

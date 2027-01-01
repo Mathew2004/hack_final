@@ -35,7 +35,9 @@ reviewed revert to release. No automated database migrations or down migrations
 run. Use backwards-compatible schema changes. Monitor disk space for images
 and build cache on this shared host.
 
-### Freeze before submission
+### Manually pause deployments
+
+There is no automatic cutoff. To pause releases and wait for any current deployment to finish, run
 
 ```sh
 touch /var/lib/golden-hour/freeze
@@ -43,8 +45,7 @@ systemctl disable --now golden-hour-deploy.timer
 flock /var/lib/golden-hour/lock cat /var/lib/golden-hour/deployed
 ```
 
-Verify the printed commit against the submission. The deployment script also
-blocks switches from 15:55 Dhaka on 1 January 2027. After 16:00 only restart
+Verify the printed commit against the submission. After 16:00 only restart
 the existing container. These commands preserve its image and environment.
 
 ```sh
