@@ -1,7 +1,8 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Brand, Icon } from './Brand.jsx';
 import { api } from './api.js';
-import { useData } from './parts.jsx';
+import { Problem, useData } from './parts.jsx';
 import { Overview, People } from './pages/Admin.jsx';
 import { Activity, Documents, Freezes, Notices } from './pages/Bank.jsx';
 import { CaseDetail } from './pages/CaseDetail.jsx';
@@ -10,17 +11,17 @@ import { SignIn, SignUp } from './pages/SignIn.jsx';
 import './style.css';
 
 /** Each page with its menu name. The server checks every request again. */
-const PAGES = {
+const PAGES = /** @type {const} */ ({
   ADMIN: [['overview', 'Overview', Overview], ['cases', 'Cases', Cases], ['freezes', 'Freezes', Freezes], ['people', 'Banks', People], ['activity', 'Activity', Activity], ['documents', 'Documents', Documents]],
   OFFICER: [['cases', 'Cases', Cases], ['freezes', 'Freezes', Freezes], ['notices', 'Notices', Notices], ['activity', 'Activity', Activity], ['documents', 'Documents', Documents]],
-};
+});
 
 /** The page is in the address after #, so links and the back button work. */
 function useRoute() {
   const read = () => window.location.hash.replace(/^#\/?/u, '').split('/');
   const [route, setRoute] = useState(read);
   useEffect(() => {
-    const change = () => setRoute(read());
+    const change = () => { setRoute(read()); window.scrollTo(0, 0); };
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
@@ -30,22 +31,50 @@ function useRoute() {
 function App() {
   const { data: viewer, error, reload } = useData('/me');
   const [name, id] = useRoute();
-  const [left, setLeft] = useState(false);
+  const [logoutError, setLogoutError] = useState(/** @type {Error | null} */ (null));
+  async function signOut() {
+    try {
+      await api('/logout', { method: 'POST' });
+      window.history.replaceState(null, '', '/');
+      window.location.reload();
+    } catch (failure) {
+      setLogoutError(/** @type {Error} */ (failure));
+    }
+  }
   if (!viewer && !error) return <p className="quiet">Loading…</p>;
-  if (!viewer || left) return name === 'signup' ? <SignUp /> : <SignIn onDone={() => { setLeft(false); void reload(); }} />;
+  if (!viewer) return name === 'signup' ? <SignUp /> : <SignIn onDone={() => void reload()} />;
 
   const pages = PAGES[/** @type {'ADMIN' | 'OFFICER'} */ (viewer.role)];
-  const Page = (pages.find(([key]) => key === name) ?? pages[0])[2];
+  const [active, , Page] = pages.find(([key]) => key === name) ?? pages[0];
   return (
-    <>
-      <nav>
-        <strong>Golden Hour</strong>
-        {pages.map(([key, title]) => <a key={String(key)} href={`#/${key}`} aria-current={key === name ? 'page' : undefined}>{String(title)}</a>)}
-        <span className="quiet">{viewer.bank ?? 'Admin'} · {viewer.email}</span>
-        <button type="button" className="second" onClick={() => void api('/logout', { method: 'POST' }).finally(() => setLeft(true))}>Sign out</button>
-      </nav>
-      <main>{name === 'cases' && id ? <CaseDetail id={id} /> : <Page />}</main>
-    </>
+    <div className="shell">
+      <div className="rail">
+        <Brand />
+        <nav aria-label="Main">
+          {pages.map(([key, title]) => (
+            <a key={key} href={`#/${key}`} aria-current={key === active ? 'page' : undefined}>
+              <Icon name={key} />{title}
+            </a>
+          ))}
+        </nav>
+        <div className="account">
+          <div className="identity">
+            <strong>{viewer.bank ? `${viewer.bank} · Fraud officer` : 'Administrator'}</strong>
+            <span title={viewer.email}>{viewer.email}</span>
+          </div>
+          <button type="button" className="signout" title="Sign out" aria-label="Sign out"
+            onClick={() => void signOut()}><Icon name="exit" /></button>
+        </div>
+      </div>
+      <main className="workspace">
+        <div className="context">
+          <span><Icon name="people" size={16} />{viewer.bank ? `${viewer.bank} bank portal` : 'Admin console'}</span>
+          <span><Icon name="clock" size={15} />City time (UTC+6)</span>
+        </div>
+        <Problem error={logoutError} />
+        {name === 'cases' && id ? <CaseDetail key={id} id={id} /> : <Page />}
+      </main>
+    </div>
   );
 }
 
