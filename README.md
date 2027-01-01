@@ -25,20 +25,9 @@ Open [localhost:3000](http://127.0.0.1:3000). The check runs JavaScript type che
 | `GET /` | Built React shell when `web/dist` exists |
 | Other paths | JSON 404, no implicit SPA fallback |
 
-### Against the Test Runner
-
-Use a throwaway database on your own computer, never the shared one.
-
-```sh
-docker run -d --name gh-dev-pg -e POSTGRES_PASSWORD=dev -p 127.0.0.1:55432:5432 postgres:18.7-trixie
-docker exec gh-dev-pg createdb -U postgres golden_dev
-```
-
-Put these in `.env.dev`, which Git ignores: `DATABASE_URL` and `MIGRATION_DATABASE_URL` as `postgresql://postgres:dev@127.0.0.1:55432/golden_dev`, the four City settings, `HOST=0.0.0.0`, `PORT=3000`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Then run `node --env-file=.env.dev server/src/migrate.js`, `npm run dev:local` and `npm run worker:local`. In the runner's dashboard, set the event URL to `http://host.docker.internal:3000/events`.
-
 ## Configuration
 
-The server reads the root `.env` in development. Exported variables take precedence. Start with [.env.example](.env.example) on a new checkout and leave `DATABASE_URL` unset until you have a working connection. Never copy the root environment into `web/`. The example includes separate infrastructure variables which the app does not use.
+The server reads the root `.env` in development. Exported variables take precedence. It is the only env file, so create it on a new checkout with the settings below, and leave `DATABASE_URL` unset until you have a working connection. Never copy the root environment into `web/`. Docker Compose also reads `POSTGRES_PASSWORD`, `DB_OWNER_PASSWORD` and `DB_APP_PASSWORD` from it, which the app does not use.
 
 - `HOST` defaults to `127.0.0.1` and `PORT` to `3000`. Bind `0.0.0.0` only on an appropriate network.
 - `DATABASE_URL` uses the app role and the [project CA](ops/postgres/README.md). Preserve `sslmode=verify-full&sslrootcert=ops/postgres/ca.crt`. Use URL-encoded credentials. Keep the owner and migration secrets out of runtime deployments.

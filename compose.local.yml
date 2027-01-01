@@ -1,5 +1,5 @@
 # Local development only: our own Postgres plus the official Test Runner, all in Docker.
-#   docker compose --env-file .env.local -f compose.yml -f compose.local.yml up -d --wait
+#   docker compose --env-file .env -f compose.yml -f compose.local.yml up -d --wait
 services:
   # Makes a throwaway certificate once. A named volume is used because Postgres
   # refuses a private key bind-mounted from Windows (its permissions are too open).

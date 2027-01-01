@@ -1,5 +1,5 @@
 // Measures how well a model turns bank documents into rules, against the ones a person checked.
-// Usage: node --env-file=.env.dev server/eval/rules.js     (bank documents are public, no customer data)
+// Usage: node --env-file=.env server/eval/rules.js     (bank documents are public, no customer data)
 import { createModelClient } from '../src/ai/openrouter.js';
 import { readRules } from '../src/ai/rules.js';
 import { createCityClient } from '../src/city/client.js';
