@@ -53,6 +53,13 @@ test('Neon: permanent when the proof is there, temporary until the police report
   assert.deepEqual(confirm(25001n, { TRACE: ['TX-2'] })?.missing, ['POLICE_REPORT']);
 });
 
+test('a lower limit for new requests does not stop us from confirming a larger freeze that stands', () => {
+  const rule = { .../** @type {any} */ (LIBRARY.find((item) => item.document === 'DW-C11')), document: 'DW-C99', maxAmount: 40000 };
+  const choice = chooseRule({ rules: [rule], amount: 50000n, available: { TRACE: ['TX-2'] } });
+  assert.deepEqual([choice?.rule.document, choice?.missing], ['DW-C99', []]);
+  assert.equal(chooseRule({ rules: [], amount: 50000n, available: {} }), null);
+});
+
 test('one sign: only a hold that ends by itself or that we can undo with our own records', () => {
   // A small permanent freeze would need the owner's statement to undo, so the temporary one is used.
   assert.equal(choose('NEON', 20000n, { short: true }).rule.document, 'NB-C14');

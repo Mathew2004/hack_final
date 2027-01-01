@@ -8,6 +8,8 @@ export const POLICY = Object.freeze({
   /** The share of the traced money that must leave, in percent. */
   forwardSharePercent: 50n,
   newAccountDays: 90,
+  /** A new private account that gets this much is more than a beginner. A new shop may well sell that much. */
+  largeForNew: 20000n,
   /** Tonight against an ordinary month of the same account, in percent. */
   suddenPercent: 250n,
   /** Less is enough when the bank's own guide for this kind of account is passed as well. */
@@ -22,6 +24,8 @@ export const POLICY = Object.freeze({
   strangers: 3,
   /** Everyone gets small sums from new people. In taka. */
   strangerMinimum: 1000n,
+  /** Stolen money that moved this recently is still on the run, so waiting could lose it. */
+  movingMinutes: 10,
   /** Stolen payments this close together are one burst. */
   burstMinutes: 15,
   steadyAgeDays: 365,

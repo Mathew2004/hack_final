@@ -1,4 +1,5 @@
-# The fake City needs PostgreSQL's own programs, which Windows does not have. See README.md.
+# The fake City needs PostgreSQL's own programs, which Windows does not have.
+# Use docker.js to build and run it. See README.md.
 FROM node:24-bookworm-slim AS node
 
 FROM postgres:18.7-trixie

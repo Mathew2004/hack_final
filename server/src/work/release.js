@@ -7,7 +7,7 @@ import { inTransaction, orm } from '../db/drizzle.js';
 import { cases, holds, messages, statements, thefts } from '../db/schema.js';
 import { chooseRule } from '../rules/rule.js';
 import { OPEN } from './actions.js';
-import { ask, bankOfAccount } from './context.js';
+import { ask, bankOfAccount, policeReports } from './context.js';
 import { record } from './journal.js';
 import { buildPicture, LIVE } from './picture.js';
 
@@ -142,7 +142,7 @@ export async function lookAtRelease(deps, ctx) {
       const reports = await db.select().from(statements).where(eq(statements.caseId, ours.caseId));
       const picture = await buildPicture(deps, {
         clock, caseId: ours.caseId, victimAccounts: original.flatMap((row) => row.accounts), explained: new Set(explained ? [id] : []),
-        policeReport: reports.some((row) => row.info === 'POLICE_REPORT' && /** @type {any} */ (row.reading)?.verified === true),
+        policeReport: (await policeReports(db, ours.caseId)).files.length > 0,
         storyFits: reports.some((row) => row.info === 'HOW_IT_HAPPENED' && ['UNAUTHORIZED', 'DECEIVED', 'UNCLEAR', 'FOLLOW_UP'].includes(/** @type {any} */ (row.reading)?.kind)),
       });
       // If the report turned out not to be a theft, nothing supports this freeze any more.

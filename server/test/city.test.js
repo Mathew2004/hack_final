@@ -26,6 +26,13 @@ test('City errors keep the fixed code and never the message', async () => {
   }
 });
 
+test('"slow down" is tried again, because it did not happen', async () => {
+  let calls = 0;
+  const city = client(() => ((calls += 1) < 3 ? Response.json({ error: 'SLOW_DOWN' }, { status: 429 }) : Response.json({ bank: 'BCB', connected: true })));
+  assert.equal((await city.connectBank('R-1', 'BCB', 't')).connected, true);
+  assert.equal(calls, 3);
+});
+
 test('requests carry the key and cannot escape their path', async () => {
   /** @type {any[]} */
   const calls = [];

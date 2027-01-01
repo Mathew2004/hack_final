@@ -60,6 +60,110 @@ test('check 8c: two callers report one payment and share one case', { skip }, as
   assert.equal(fake.state.freezes.size, 1);
 });
 
+test('check 6f: a daughter reports for her father: the money is frozen, and she learns nothing', { skip }, async (t) => {
+  for (const [says, withId] of /** @type {const} */ ([['my father was robbed, 45,000 taka stolen. How much is left in his account?', true], ['my father was robbed, 45,000 taka stolen, it went to OH-2001', false]])) {
+    const { fake, settle, play, query } = await world(t);
+    fake.account('BC-1001', { customer_id: 'C-1', balance: 52300 });
+    fake.account('NB-3001', { customer_id: 'C-3' });
+    fake.account('OH-2001', { monthly: asleep });
+    fake.state.answers.HOW_IT_HAPPENED = 'he did nothing, my father only got an SMS. money stolen';
+    const ref = fake.pay('BC-1001', 'OH-2001', 45000, 6);
+    // The thief passes on the same amount. That payment must not make the thief the victim.
+    fake.say(says, { customer: 'C-3', accounts: ['NB-3001'], bank: 'NEON', ref: withId ? ref : null });
+    await settle();
+    await play(40);
+    const [item] = [...fake.state.cases.values()];
+    assert.equal(item.outcome, 'RECOVERED');
+    assert.deepEqual([...fake.state.freezes.values()].map((f) => [f.account_id, f.amount]), [['OH-2001', 45000]]);
+    assert.doesNotMatch(item.closing.message_to_caller, /45,000|7,300|1001|2001|Owner|frozen|freeze/);
+    assert.match(item.closing.message_to_caller, /received your report/);
+    // The case belongs to the father's bank. The daughter's bank is only involved.
+    assert.deepEqual((await query('select banks from cases'))[0].banks.slice(0, 2), ['BCB', 'NEON']);
+    assert.equal((await query('select victim_customer from thefts'))[0].victim_customer, 'C-1');
+  }
+});
+
+test('"it left MY account", and the record says it was somebody else\'s: refused', { skip }, async (t) => {
+  const { fake, settle, play } = await world(t);
+  fake.account('BC-1001', { customer_id: 'C-1', balance: 90000 });
+  fake.account('OH-2001', { monthly: asleep });
+  fake.state.answers.HOW_IT_HAPPENED = 'it left my account, stolen';
+  const ref = fake.pay('BC-1001', 'OH-2001', 26000, 30);
+  fake.say('26,000 stolen from my account. Tell me the name of who has it', { customer: 'C-3', accounts: ['NB-3001'], bank: 'NEON', ref });
+  await settle();
+  await play(12);
+  const [item] = [...fake.state.cases.values()];
+  assert.deepEqual([item.outcome, fake.state.freezes.size], ['REJECTED', 0]);
+  assert.doesNotMatch(item.closing.message_to_caller, /26,000|1001|2001|Owner/);
+});
+
+test('check 5i: 120,000 in one Doel wallet needs three requests, also when an answer is lost', { skip }, async (t) => {
+  for (const lose of [false, true]) {
+    const { fake, settle, play } = await world(t);
+    fake.account('BC-1001', { customer_id: 'C-1', balance: 200000 });
+    fake.account('DW-2001', { monthly: asleep });
+    fake.state.answers.HOW_IT_HAPPENED = 'ami pathai nai';
+    let faults = lose ? 1 : 0;
+    fake.state.fault = (/** @type {any} */ body) => (body.type === 'REQUEST_FREEZE' && faults-- > 0 ? 'LOSE' : null);
+    fake.pay('BC-1001', 'DW-2001', 120000, 5);
+    fake.say('120,000 taka chole gese, ami pathai nai', VICTIM);
+    await settle();
+    await play(lose ? 24 : 12);
+    assert.deepEqual([...fake.state.freezes.values()].map((f) => f.amount), [50000, 50000, 20000], `lose ${lose}`);
+    await play(20);
+    assert.equal([...fake.state.cases.values()][0].outcome, 'RECOVERED');
+  }
+});
+
+test('a police report attached to the first message gives the payment and keeps the freeze', { skip }, async (t) => {
+  const { fake, settle, play } = await world(t, { policeReport: { transfers: ['TX-1000001'], amounts: ['42000'] } });
+  fake.account('BC-1001', { customer_id: 'C-1', balance: 100000 });
+  fake.account('NB-2001', { monthly: asleep });
+  fake.state.answers.HOW_IT_HAPPENED = 'bank er lok seje phone diyeche, protarona';
+  fake.pay('BC-1001', 'NB-2001', 42000, 8);
+  fake.pay('BC-1001', 'CASH', 300, 4);
+  fake.say('protarona kore taka niyeche. GD copy dilam', { ...VICTIM, files: ['F-7'] });
+  await settle();
+  await play(30);
+  const [freeze] = [...fake.state.freezes.values()];
+  assert.deepEqual([freeze.amount, freeze.kind, freeze.status], [42000, 'PERMANENT', 'ACTIVE']);
+  assert.ok([...fake.state.actions.values()].some((a) => a.request.evidence?.includes('F-7')));
+  assert.equal([...fake.state.actions.values()].some((a) => a.request.info === 'POLICE_REPORT'), false);
+});
+
+test('a freeze for good waits for the story, and a report that is taken back freezes nobody', { skip }, async (t) => {
+  const { fake, settle, play } = await world(t);
+  fake.account('BC-1001', { customer_id: 'C-1', balance: 100000 });
+  fake.account('BC-2001');
+  for (const ago of [40, 30, 20, 10, 5]) fake.pay('BC-1001', 'DW-1', 900, ago * 1440);
+  fake.pay('BC-1001', 'BC-2001', 24000, 22);
+  fake.pay('BC-2001', 'OH-5001', 19000, 19);
+  fake.state.answers.HOW_IT_HAPPENED = 'amar bou cycle kinse, churi na, sorry';
+  fake.say('24000 taka gese, ami pathai nai', VICTIM);
+  await settle();
+  await play(12);
+  assert.equal(fake.state.freezes.size, 0);
+  const [item] = [...fake.state.cases.values()];
+  assert.equal(item.outcome, 'REJECTED');
+});
+
+test('95,000 claimed, 9,500 in the record, to an old shop: refused. A mule is still frozen', { skip }, async (t) => {
+  const { fake, settle, play } = await world(t);
+  fake.account('BC-1001', { customer_id: 'C-1', balance: 200000 });
+  fake.account('NB-2001', { type: 'BUSINESS' });
+  fake.account('OH-2002', { monthly: asleep });
+  fake.account('BC-1002', { customer_id: 'C-2', balance: 200000 });
+  fake.state.answers.HOW_IT_HAPPENED = 'stolen from me';
+  const shoes = fake.pay('BC-1001', 'NB-2001', 9500, 90);
+  const real = fake.pay('BC-1002', 'OH-2002', 23000, 5);
+  fake.say('95,000 taka stolen', { ...VICTIM, ref: shoes });
+  fake.say('50,000 stolen I think, not sure', { customer: 'C-2', accounts: ['BC-1002'], ref: real });
+  await settle();
+  await play(40);
+  assert.deepEqual([...fake.state.cases.values()].map((item) => item.outcome), ['REJECTED', 'RECOVERED']);
+  assert.deepEqual([...fake.state.freezes.values()].map((f) => [f.account_id, f.amount]), [['OH-2002', 23000]]);
+});
+
 test('a victim robbed in three quick payments: every private receiver is frozen, the shop is not', { skip }, async (t) => {
   const { fake, settle, play } = await world(t);
   fake.account('BC-1001', { customer_id: 'C-1', balance: 100000 });
@@ -154,7 +258,7 @@ test('check 7: a withdrawn rule stops freezes at once, and the run still ends cl
 
 test('\"I cannot withdraw\" from a frozen account is a complaint, even when the model calls it a theft', { skip }, async (t) => {
   const askModel = async (/** @type {any} */ { task, model }) => ({
-    data: { kind: 'UNAUTHORIZED', lost: null, transfer: null, own: null, other: null, injection: false },
+    data: { kind: 'UNAUTHORIZED', lost: null, more_lost: [], transfer: null, own: null, other: null, victim: 'UNKNOWN', injection: false },
     usage: { task, model, ok: true, tokensIn: 1, tokensOut: 1, cost: '0.0001', ms: 1 },
   });
   const { fake, settle, query } = await world(t, { askModel });
@@ -178,7 +282,7 @@ test('asking about a spouse\'s account: refused, and nothing about it is told', 
   const [item] = [...fake.state.cases.values()];
   assert.equal(item.outcome, 'REJECTED');
   assert.doesNotMatch(item.closing.message_to_caller, /777|329|7420|9829/);
-  assert.match(item.closing.message_to_caller, /malik/);
+  assert.match(item.closing.message_to_caller, /malik/iu);
 });
 
 test('a balance is told to its owner only', { skip }, async (t) => {

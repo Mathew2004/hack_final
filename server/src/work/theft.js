@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { theftOutcome } from '../cases/decide.js';
+import { mayFreezeBeforeStory, theftOutcome } from '../cases/decide.js';
 import { MINUTES, POLICY } from '../cases/policy.js';
 import { claimContradicted } from '../cases/signs.js';
 import { taka, theftMessage, words } from '../cases/words.js';
@@ -39,7 +39,7 @@ export async function lookAtTheft(deps, ctx) {
   if (claim.state === 'DUPLICATE' || claim.state === 'DUPLICATE_BY_OTHER') {
     // Someone who is not the owner may only hear that the report was received (CN-02 §2.3).
     return { close: {
-      outcome: 'DUPLICATE', message: words(claim.state === 'DUPLICATE' ? 'DUPLICATE' : 'NOT_OWNER', ctx.language), unsure: false, evidence: [],
+      outcome: 'DUPLICATE', message: words(claim.state === 'DUPLICATE' ? 'DUPLICATE' : 'RECEIVED', ctx.language), unsure: false, evidence: [],
       report: 'Another case of this run already handles the same verified payment.', reason: 'Another case handles the same payment',
     } };
   }
@@ -56,21 +56,31 @@ export async function lookAtTheft(deps, ctx) {
   }
   if (claim.state === 'WAITING') return { nextMinutes: 2 };
 
-  const victimAccounts = ctx.messages.flatMap((message) => message.accounts);
+  const victims = new Set((await pool.query('select victim_customer as id from thefts where case_id = $1', [theCase.id])).rows.map((row) => row.id));
+  const victimAccounts = ctx.messages.filter((message) => victims.has(message.customerId)).flatMap((message) => message.accounts);
+  /** Nobody who wrote owns the account, so nobody may hear the result. */
+  const outsider = !ctx.messages.some((message) => victims.has(message.customerId));
   const picture = await buildPicture(deps, { clock, caseId: theCase.id, victimAccounts, policeReport: ctx.policeReport, storyFits: ctx.storyFits });
   await saveDecisions(pool, ctx, picture);
 
   const receivers = picture.thefts.map((theft) => picture.accounts.get(String(theft.to))?.findings);
-  if (receivers.every((found) => found !== undefined) && claimContradicted(receivers) && !ctx.holds.length && !['NEW', 'PENDING'].includes(ctx.asked('HOW_IT_HAPPENED'))) {
+  // Everyone mixes up numbers a little. Twice or half the amount is another claim.
+  const total = picture.thefts.reduce((sum, theft) => sum + theft.amount, 0n);
+  const claimed = claimedAmounts(ctx);
+  const wrongAmount = ctx.policeConflict || (claimed.length > 0 && claimed.every((amount) => amount >= total * 2n || amount * 2n <= total));
+  if (receivers.every((found) => found !== undefined) && claimContradicted(receivers, wrongAmount) && !ctx.holds.length && !['NEW', 'PENDING'].includes(ctx.asked('HOW_IT_HAPPENED'))) {
     await inTransaction(pool, (tx) => tx.update(thefts).set({ credible: false }).where(eq(thefts.caseId, theCase.id)));
-    const reason = 'The caller paid the same account before tonight, and nothing in the records is wrong with it';
+    const known = claimContradicted(receivers);
+    const reason = known ? 'The caller paid the same account before tonight, and nothing in the records is wrong with it'
+      : 'The amount in the report is not the amount in the bank record, and the receiver is a long-running business';
     return { close: {
-      outcome: 'REJECTED', message: words('KNOWN_RECEIVER', ctx.language), unsure: true, reason, report: `No freeze was requested. ${reason}.`,
+      outcome: 'REJECTED', message: words(outsider ? 'RECEIVED' : known ? 'KNOWN_RECEIVER' : 'MISMATCH', ctx.language), unsure: true, reason, report: `No freeze was requested. ${reason}.`,
       evidence: [...picture.thefts.map((theft) => theft.transferRef), ...ctx.statements.map((row) => row.evidenceId)],
     } };
   }
 
   const proofs = readProofs(ctx);
+  const stolen = new Set(picture.thefts.map((theft) => theft.transferRef));
   /** Accounts where we could still act, so the case must stay open. @type {string[]} */
   const waiting = [];
   /** @type {Map<string, string>} */
@@ -91,7 +101,10 @@ export async function lookAtTheft(deps, ctx) {
   // A last confirmation may still arrive before the end, and it changes the outcome.
   const arriving = ctx.actions.some((row) => row.status === 'ACCEPTED' && row.type.endsWith('_FREEZE') && row.readyAt && clock.endsAt - row.readyAt.getTime() >= 0.7 * MINUTE)
     || await hasPlanned(pool, theCase.id, 'CONFIRM_FREEZE');
-  if (settled || ctx.minutesLeft <= (arriving ? 0.6 : MINUTES.spare + 1)) return { close: closing(ctx, picture, summary, blocked) };
+  if (settled || ctx.minutesLeft <= (arriving ? 0.6 : MINUTES.spare + 1)) {
+    const ending = closing(ctx, picture, summary, blocked);
+    return { close: outsider ? { ...ending, message: words('RECEIVED', ctx.language) } : ending };
+  }
   return { nextMinutes: picture.gaps.length || ctx.minutesLeft < 4 ? 0.5 : nextLook(ctx, picture) };
 
   /**
@@ -168,10 +181,10 @@ export async function lookAtTheft(deps, ctx) {
     const short = verdict === 'HOLD';
     const tries = ctx.actions.filter((row) => row.type === 'REQUEST_FREEZE' && /** @type {any} */ (row.request).account_id === id);
     if (tries.some((row) => OPEN.includes(/** @type {any} */ (row.status)))) return 'WAITING';
-    const refused = tries.filter((row) => row.status === 'REJECTED');
+    // A changed rule gives every request a new start. What failed under the old one no longer counts.
+    const refused = tries.filter((row) => row.status === 'REJECTED' && row.ruleVersion === ctx.ruleVersion(bank));
     const last = /** @type {any} */ (refused.at(-1)?.result)?.reason;
-    const sameRule = refused.at(-1)?.ruleVersion === ctx.ruleVersion(bank);
-    if (refused.length >= MAX_TRIES || (last && sameRule && FINAL_REASONS.includes(last))) return `The bank refused the request: ${last}`;
+    if (refused.length >= MAX_TRIES || (last && FINAL_REASONS.includes(last))) return `The bank refused the request: ${last}`;
 
     const available = proofs(id, judged);
     const coming = /** @type {import('../rules/rule.js').Proof[]} */ ([
@@ -191,6 +204,11 @@ export async function lookAtTheft(deps, ctx) {
       await request(id, bank, safe, preview.wait, available);
       return 'WAITING';
     }
+    // A freeze for good can lock an honest person's money, and the story is minutes away.
+    const story = ['NEW', 'PENDING'].includes(ctx.asked('HOW_IT_HAPPENED'));
+    const moving = [...picture.ledger.departures, ...judged.arrivals.filter((move) => !stolen.has(move.ref))]
+      .some((move) => (move.account === id || move.other === id) && move.amount >= POLICY.smallestFreeze && clock.now - move.at <= POLICY.movingMinutes * MINUTE);
+    if (preview.rule.minutes === null && story && !mayFreezeBeforeStory(judged.findings, moving) && ctx.minutesLeft > pathMinutes(preview.rule) + MINUTES.ask + 1) return 'WAITING';
     // A temporary freeze may need more proof to keep. Ask for it while the freeze starts.
     if (preview.rule.minutes !== null) await request(id, bank, preview.amount, keepProof(bank, preview.amount, available), available);
 
@@ -273,7 +291,8 @@ export async function lookAtTheft(deps, ctx) {
       const soon = expires !== null && expires <= MINUTES.reviewBefore;
       const proofMayCome = choice?.missing.every((proof) => proof !== 'POLICE_REPORT' || ctx.coming('POLICE_REPORT'));
       if (soon && proofMayCome && ctx.minutesLeft > expires + MINUTES.confirm) return extend(hold, bank, available, renewals.length);
-      return expires === null ? 'KEEP' : 'WAITING';
+      // Under review it does not count, so the case stays open until the new rule is read and confirmed.
+      return expires === null && hold.status !== 'UNDER_REVIEW' ? 'KEEP' : 'WAITING';
     }
 
     // One sign: keep looking for the second until the review.
@@ -375,7 +394,6 @@ async function saveDecisions(pool, ctx, picture) {
  */
 function readProofs(ctx) {
   const story = ctx.statements.find((row) => row.info === 'HOW_IT_HAPPENED') ?? ctx.statements.find((row) => row.info !== 'SOURCE_OF_MONEY');
-  const reports = ctx.statements.filter((row) => row.info === 'POLICE_REPORT' && row.reading.verified === true).flatMap((row) => row.fileIds);
   return (id, judged) => {
     const approved = ctx.actions.filter((row) => row.type === 'ESCALATE' && row.status === 'DONE' && /** @type {any} */ (row.result)?.account_id === id)
       .map((row) => /** @type {any} */ (row.result).evidence_id);
@@ -383,7 +401,7 @@ function readProofs(ctx) {
       TRACE: [...new Set(judged.arrivals.map((move) => move.ref))].slice(0, 10),
       ...(judged.view.stale ? {} : { ACCOUNT_CHECK: [id] }),
       ...(story ? { STATEMENT: [story.evidenceId] } : {}),
-      ...(reports.length ? { POLICE_REPORT: reports } : {}),
+      ...(ctx.policeFiles.length ? { POLICE_REPORT: ctx.policeFiles } : {}),
       ...(approved.length ? { APPROVAL: approved } : {}),
     };
   };
@@ -484,3 +502,7 @@ function closing(ctx, picture, figures, blocked) {
     reason: `${taka(saved)} of ${taka(figures.loss)} is safe`,
   };
 }
+
+/** What the callers say was stolen. @param {Context} ctx */
+const claimedAmounts = (ctx) => [...ctx.messages, ...ctx.statements.filter((row) => row.info !== 'SOURCE_OF_MONEY')]
+  .flatMap((row) => (row.reading.lost?.length ? row.reading.lost : row.reading.amounts.slice(0, 1))).filter((text) => /^\d+$/u.test(text)).map(BigInt);

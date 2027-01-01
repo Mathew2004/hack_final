@@ -22,10 +22,10 @@ function cityDay(now) {
  * Understand a message and decide where it belongs (V3 §7, Matching messages).
  * @param {{
  *   pool: import('pg').Pool, city: import('../city/client.js').CityClient, lookups: import('./lookups.js').Lookups,
- *   askModel: import('../ai/openrouter.js').AskModel | null, dataKey: Buffer
+ *   askModel: import('../ai/openrouter.js').AskModel | null, dataKey: Buffer, files: ReturnType<typeof import('./files.js').createFiles>
  * }} deps
  */
-export function createMessages({ pool, city, lookups, askModel, dataKey }) {
+export function createMessages({ pool, city, lookups, askModel, dataKey, files }) {
   const db = orm(pool);
 
   /** No model once the run has used its budget. @param {number} runId */
@@ -51,7 +51,7 @@ export function createMessages({ pool, city, lookups, askModel, dataKey }) {
   async function receive(job, event, clock) {
     await db.insert(messages).values({
       runId: job.runId, cityMessageId: event.id, bank: event.bank, customerId: event.customer.id, accounts: event.customer.accounts,
-      content: seal(dataKey, { text: event.text, name: event.customer.name }), cityAt: new Date(event.at),
+      content: seal(dataKey, { text: event.text, name: event.customer.name }), cityAt: new Date(event.at), fileIds: event.attachments.map((item) => item.id),
     }).onConflictDoNothing();
     let message = (await db.select().from(messages).where(and(eq(messages.runId, job.runId), eq(messages.cityMessageId, event.id))))[0];
     if (!message.reading) {
@@ -69,12 +69,36 @@ export function createMessages({ pool, city, lookups, askModel, dataKey }) {
     if (['SPAM', 'QUESTION', 'THANKS'].includes(reading.kind)) return reply(message, reading, event.text, event.customer.name, clock);
     const theCase = await place(message, reading, clock);
     await db.update(llmCalls).set({ caseId: theCase.id }).where(and(eq(llmCalls.messageId, message.id), isNull(llmCalls.caseId)));
+    if (message.fileIds.length && !reading.file) await readAttached(message, reading, theCase, clock);
+  }
+
+  /**
+   * A receipt or a police report that came with the message. The case is already open and at work,
+   * because a scan can take a while. What the file says is a claim, like the text.
+   * @param {typeof messages.$inferSelect} message @param {import('./context.js').Reading} reading
+   * @param {typeof cases.$inferSelect} theCase @param {import('./clock.js').RunClock} clock
+   */
+  async function readAttached(message, reading, theCase, clock) {
+    const { text, ...file } = await files.read(clock.cityRunId, message.fileIds);
+    const merged = {
+      ...reading, file, transfers: [...new Set([...reading.transfers, ...file.transfers])], amounts: [...new Set([...reading.amounts, ...file.amounts])],
+    };
+    await inTransaction(pool, async (tx) => {
+      await tx.update(messages).set({ reading: merged }).where(eq(messages.id, message.id));
+      await record(tx, {
+        runId: clock.id, caseId: theCase.id, at: clock.now, kind: 'FILE', banks: [message.bank], key: `file:${message.cityMessageId}`, evidence: message.fileIds,
+        title: 'Read the attached file', result: !file.readable ? 'Not readable' : file.police ? 'Looks like a police report' : 'Read',
+        reason: file.readable ? `It names ${file.transfers.length} payment(s) and ${file.amounts.length} amount(s), to compare with the bank records` : 'We ask for what is missing instead',
+      });
+      await wakeCase(tx, theCase);
+    });
   }
 
   /** @param {string[]} own @param {import('./clock.js').RunClock} clock */
   async function hasFreeze(own, clock) {
     const views = await Promise.all(own.map((id) => lookups.account(clock, id)));
-    return views.some((view) => view?.freezes.some((freeze) => LIVE.includes(/** @type {any} */ (freeze.status))));
+    // A record that we could not read now proves nothing, so the person's own words count.
+    return views.some((view) => view?.stale || view?.freezes.some((freeze) => LIVE.includes(/** @type {any} */ (freeze.status))));
   }
 
   /**

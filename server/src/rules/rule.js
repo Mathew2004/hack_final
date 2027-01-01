@@ -101,10 +101,16 @@ export function chooseFreezeRule({ rules, releaseRules, amount, available, short
 
 /**
  * The rule for a confirmation or a release. A new freeze rule also governs confirming older freezes.
+ * "At most 40,000 in one request" limits new requests. A larger freeze that already stands is
+ * confirmed under the clause for the largest amounts.
  * @param {{ rules: Rule[], amount: bigint, available: Available }} query
  */
 export function chooseRule({ rules, amount, available }) {
-  const fitting = rules.filter((rule) => amount >= BigInt(rule.minAmount) && (rule.maxAmount === null || amount <= BigInt(rule.maxAmount)))
+  /** @param {bigint} value */
+  const fitting = (value) => rules.filter((rule) => value >= BigInt(rule.minAmount) && (rule.maxAmount === null || value <= BigInt(rule.maxAmount)));
+  const largest = rules.reduce((max, rule) => (BigInt(rule.maxAmount ?? 0) > max ? BigInt(rule.maxAmount ?? 0) : max), 0n);
+  const found = fitting(amount);
+  const options = (found.length ? found : fitting(amount < largest ? amount : largest))
     .toSorted((a, b) => b.effective.localeCompare(a.effective)).map((rule) => ({ rule, ...checkProof(rule, available) }));
-  return fitting.find((option) => !option.missing.length) ?? fitting[0] ?? null;
+  return options.find((option) => !option.missing.length) ?? options[0] ?? null;
 }

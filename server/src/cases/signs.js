@@ -102,14 +102,16 @@ export function accountFindings(input) {
   const largest = arrivals.reduce((max, move) => (move.amount > max ? move.amount : max), 0n);
   const [monthGuide, largestGuide] = (ORDINARY[account.bank]?.[account.type] ?? [null, null]).map((value) => (value === null ? null : BigInt(value)));
   const beyondGuide = monthGuide !== null && largestGuide !== null && (received > monthGuide || largest > largestGuide);
-  const asleep = months.length > 0 && monthsBetween(months[months.length - 1].month, current) >= POLICY.asleepMonths;
+  // The bank lists only months with activity. An old account without any has slept all that time.
+  const asleep = months.length === 0 || monthsBetween(months[months.length - 1].month, current) >= POLICY.asleepMonths;
   const busier = usual !== null && received >= POLICY.suddenMinimum
     && received * 100n >= usual * (beyondGuide ? POLICY.suddenPercentBeyondGuide : POLICY.suddenPercent);
   const sudden = (asleep && received >= POLICY.suddenMinimum) || busier;
   if (ageDays < POLICY.newAccountDays) {
+    const large = beyondGuide || (!business && received >= POLICY.largeForNew);
     found.signs.push({
-      group: 'ACCOUNT', about: 'ACCOUNT', ageOnly: !beyondGuide,
-      fact: `Opened ${Math.floor(ageDays)} days ago${beyondGuide ? ', and already received more than is ordinary' : ''}`,
+      group: 'ACCOUNT', about: 'ACCOUNT', ageOnly: !large,
+      fact: `Opened ${Math.floor(ageDays)} days ago${large ? ', and already received a large sum' : ''}`,
     });
   } else if (asleep && sudden) sign('ACCOUNT', 'No activity for months, and then a large payment tonight');
   else if (sudden) sign('ACCOUNT', 'Suddenly much busier than in earlier months');
@@ -206,9 +208,11 @@ export function directLink({ account, direct, storyFits }) {
 }
 
 /**
- * Do the records speak against the claim? Someone who paid this account before tonight, with
- * nothing wrong on that account, was most likely not robbed by it (V3 §7B).
- * @param {Findings[]} receivers the accounts that got the disputed payments
+ * Do the records speak against the claim? (V3 §7B) Nothing may be wrong with any account that got the
+ * money. Then either the caller paid that account before tonight, or it is a long-running business
+ * and the amount in the claim is not the amount in the record.
+ * @param {Findings[]} receivers the accounts that got the disputed payments @param {boolean} [wrongAmount]
  */
-export const claimContradicted = (receivers) => receivers.length > 0 && receivers.every((found) =>
-  found.innocent.some((fact) => fact.dealings) && !found.signs.some((sign) => sign.about === 'ACCOUNT' && !sign.ageOnly));
+export const claimContradicted = (receivers, wrongAmount = false) => receivers.length > 0 && receivers.every((found) =>
+  (found.innocent.some((fact) => fact.dealings) || (wrongAmount && found.innocent.some((fact) => fact.strong)))
+  && !found.signs.some((sign) => sign.about === 'ACCOUNT' && !sign.ageOnly));

@@ -95,7 +95,7 @@ test('the story ends the claim after we froze: the freeze is undone before the c
   const askModel = async (/** @type {any} */ { user, task, model }) => ({
     data: {
       kind: user.includes('freeze keno') ? 'UNFREEZE_REQUEST' : user.includes('Asked what happened') ? 'PURCHASE_DISPUTE' : 'UNAUTHORIZED',
-      lost: null, transfer: null, own: null, other: null, injection: false,
+      lost: null, more_lost: [], transfer: null, own: null, other: null, victim: 'UNKNOWN', injection: false,
     },
     usage: { task, model, ok: true, tokensIn: 1, tokensOut: 1, cost: '0.0001', ms: 1 },
   });
@@ -110,6 +110,8 @@ test('the story ends the claim after we froze: the freeze is undone before the c
     }
     fake.state.answers.HOW_IT_HAPPENED = 'akta phone kinlam, delivery dey nai';
     fake.pay('BC-1001', receiver, 20000, 5);
+    // The money is on the run, so the freeze does not wait for the story.
+    fake.pay(receiver, 'CASH', 2000, 2);
     fake.say('20,000 taka chole gese', { customer, accounts: ['BC-1001'] });
     await settle();
     await play(12);

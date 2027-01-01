@@ -50,13 +50,16 @@ export function transferIds(text) {
   return [...new Set([...found].map(([, digits]) => `TX-${digits.replace(/\D/gu, (letter) => LOOKALIKES[letter] ?? '')}`))];
 }
 
+/** @typedef {{ readable: boolean, police: boolean, amounts: string[], transfers: string[] }} FileReading */
+const POLICE = /police|general diary|\bGD\b|জিডি|থানা|পুলিশ|ডায়েরি|ডায়েরি/iu;
+
 /** @param {{ city: import('../city/client.js').CityClient }} deps */
 export function createFiles({ city }) {
   return {
     /**
      * What the files of one answer say. The page never leaves this server.
      * @param {string} run @param {string[]} fileIds
-     * @returns {Promise<{ readable: boolean, text: string, amounts: string[], transfers: string[] }>}
+     * @returns {Promise<FileReading & { text: string }>}
      */
     async read(run, fileIds) {
       const texts = [];
@@ -73,7 +76,7 @@ export function createFiles({ city }) {
       const aliaser = createAliaser();
       aliaser.hide(text);
       return {
-        text, readable: text.replace(/[^\p{L}\p{N}]/gu, '').length >= MIN_LETTERS,
+        text, police: POLICE.test(text), readable: text.replace(/[^\p{L}\p{N}]/gu, '').length >= MIN_LETTERS,
         amounts: aliaser.all('AMOUNT').filter((amount) => /^\d{2,}$/u.test(amount)), transfers: [...new Set([...aliaser.all('TRANSFER'), ...transferIds(text)])],
       };
     },

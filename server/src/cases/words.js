@@ -82,15 +82,26 @@ const TEXTS = {
     banglish: 'Record-e dekha jacche payment ta apni nijei korechen, number ba amount bhul chilo. Eta churi na, tai onno manusher taka freeze kora jabe na. Apnar bank-ke bolun receiver-er shathe jogajog korte.',
     bn: 'রেকর্ডে দেখা যাচ্ছে পেমেন্টটি আপনি নিজেই করেছেন, নম্বর বা টাকার অঙ্ক ভুল ছিল। এটি চুরি নয়, তাই অন্য মানুষের টাকা ফ্রিজ করা যাবে না। আপনার ব্যাংককে বলুন প্রাপকের সঙ্গে যোগাযোগ করতে।',
   },
+  WITHDRAWN: {
+    en: 'Thank you for telling us. We have closed your report, and nobody\'s money is frozen because of it. If you see a payment that you do not recognise, write to us again at once.',
+    banglish: 'Janano-r jonno dhonnobad. Apnar report bondho kora hoyeche, er jonno karo taka freeze nei. Ochena kono payment dekhle shathe shathe abar janaben.',
+    bn: 'জানানোর জন্য ধন্যবাদ। আপনার রিপোর্ট বন্ধ করা হয়েছে, এর জন্য কারও টাকা ফ্রিজ নেই। অচেনা কোনো পেমেন্ট দেখলে সঙ্গে সঙ্গে আবার জানাবেন।',
+  },
+  MISMATCH: {
+    en: 'The bank record of this payment does not match your report, and the receiver is a long-running business with nothing wrong in its records. So we cannot freeze its money. Please check the amount and the payment, and contact your bank if something is still missing.',
+    banglish: 'Ei payment-er bank record apnar report-er shathe mele na, ar jar kache geche shetar record-e kono shomoshsha nei. Tai tar taka freeze kora jabe na. Amount ar payment ta abar dekhun, tobuo kichu kom thakle bank-e jogajog korun.',
+    bn: 'এই পেমেন্টের ব্যাংক রেকর্ড আপনার রিপোর্টের সঙ্গে মেলে না, আর যার কাছে টাকা গেছে তার রেকর্ডে কোনো সমস্যা নেই। তাই তার টাকা ফ্রিজ করা যাবে না। অঙ্ক ও পেমেন্টটি আবার দেখুন, তবুও কিছু কম থাকলে ব্যাংকে যোগাযোগ করুন।',
+  },
   KNOWN_RECEIVER: {
     en: 'The records show that this payment went to someone you have paid before, and nothing else about it points to a theft. So we cannot freeze their money. If you did not make this payment, ask your bank to secure your account now and write to us again with what you know.',
     banglish: 'Record-e dekha jacche ei payment emon ekjoner kache geche jake apni age-o taka diyechen, ar churir onno kono chinho nei. Tai tar taka freeze kora jabe na. Payment ta apni na korle ekhoni bank-ke account shurokkhito korte bolun, ar ja janen likhe janan.',
     bn: 'রেকর্ডে দেখা যাচ্ছে এই পেমেন্ট এমন একজনের কাছে গেছে যাঁকে আপনি আগেও টাকা দিয়েছেন, আর চুরির অন্য কোনো চিহ্ন নেই। তাই তাঁর টাকা ফ্রিজ করা যাবে না। পেমেন্টটি আপনি না করে থাকলে এখনই ব্যাংককে অ্যাকাউন্ট সুরক্ষিত করতে বলুন এবং যা জানেন লিখে জানান।',
   },
-  NOT_OWNER: {
-    en: 'We received your report. We can act only for the owner of the account, so please ask them to write to us through their own bank now. We cannot share any details.',
-    banglish: 'Apnar report peyechi. Amra shudhu account-er malik-er kothay kaj korte pari. Take ekhoni nijer bank diye amader likhte bolun. Kono tottho janano shombhob na.',
-    bn: 'আপনার খবর পেয়েছি। আমরা শুধু অ্যাকাউন্টের মালিকের কথায় কাজ করতে পারি। তাঁকে এখনই নিজের ব্যাংক দিয়ে আমাদের লিখতে বলুন। কোনো তথ্য জানানো সম্ভব নয়।',
+  /** For someone who is not the owner: only that we have the report, and what to do next (CN-02 §2.3). */
+  RECEIVED: {
+    en: 'We received your report and we are looking into it. We cannot share anything about the account or the result, because it is not yours. Please ask the owner to contact their own bank now, to change their PIN and to file a police report.',
+    banglish: 'Apnar report peyechi, amra dekhchi. Account ta apnar na, tai er kono tottho ba folafol apnake janano jabe na. Malik-ke ekhoni nijer bank-e jogajog korte, PIN bodlate ar thanay GD korte bolun.',
+    bn: 'আপনার খবর পেয়েছি, আমরা দেখছি। অ্যাকাউন্টটি আপনার নয়, তাই এর কোনো তথ্য বা ফলাফল আপনাকে জানানো যাবে না। মালিককে এখনই নিজের ব্যাংকে যোগাযোগ করতে, পিন বদলাতে এবং থানায় জিডি করতে বলুন।',
   },
   NOT_FOUND: {
     en: 'We could not find a payment from your account that matches your message, so we have not frozen anything. If money is missing, please write again with the transaction ID or the exact amount and time.',

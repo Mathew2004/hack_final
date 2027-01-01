@@ -82,7 +82,8 @@ export function createAliaser({ names = [] } = {}) {
     },
     /** The value behind an alias that we issued, or undefined. @param {string | null} name @param {AliasType} [type] */
     value(name, type) {
-      const known = name === null ? undefined : issued.get(name);
+      // A model sometimes drops the brackets. It is still a name that we issued.
+      const known = name === null ? undefined : issued.get(name) ?? issued.get(`[${name}]`);
       return known && (!type || known.type === type) ? known.value : undefined;
     },
     /** All values of one type, in the order they appear. @param {AliasType} type */

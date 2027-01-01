@@ -24,6 +24,8 @@ const errorBody = z.object({ error: z.string().regex(/^[A-Z][A-Z_]{0,39}$/), cas
 const connected = z.object({ bank: z.string(), connected: z.literal(true) });
 const inbox = z.object({ events: z.array(envelope) });
 const anything = z.looseObject({});
+const SLOW_RETRIES = 4;
+const SLOW_MS = 250;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 /**
@@ -47,7 +49,24 @@ export function createCityClient({ url, key, fetch: send = fetch, timeoutMs = 50
    *   without a run, for the document library. `key` is the idempotency key
    * @returns {Promise<T>}
    */
-  async function call({ run, path, answer, body, priority = 50, key: once }) {
+  async function call(request) {
+    for (let tries = 0; ; tries += 1) {
+      try {
+        return await once(request);
+      } catch (error) {
+        // Too many at once. It did not happen, so the same request simply waits for its next turn.
+        if (!(error instanceof CityError) || error.code !== 'SLOW_DOWN' || tries >= SLOW_RETRIES) throw error;
+        await new Promise((resolve) => setTimeout(resolve, SLOW_MS * (tries + 1)));
+      }
+    }
+  }
+
+  /**
+   * @template T
+   * @param {{ run: string | null, path: string, answer: import('zod').ZodType<T>, body?: unknown, priority?: number, key?: string }} request
+   * @returns {Promise<T>}
+   */
+  async function once({ run, path, answer, body, priority = 50, key: idempotencyKey }) {
     await turn(run, priority);
 
     let response;
@@ -58,7 +77,7 @@ export function createCityClient({ url, key, fetch: send = fetch, timeoutMs = 50
         headers: {
           Authorization: `Bearer ${key}`,
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...(once ? { 'Idempotency-Key': once } : {}),
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
         redirect: 'error',

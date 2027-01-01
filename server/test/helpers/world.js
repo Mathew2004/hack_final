@@ -22,7 +22,7 @@ export async function world(t, { askModel = null, policeReport } = {}) {
   const log = createLogger('worker', (line) => lines.push(line));
   const save = createEventStore({ pool, instance: 'test', dataKey });
   const queue = createQueue({ pool, instance: 'test' });
-  const files = /** @type {any} */ ({ read: async () => ({ readable: Boolean(policeReport), text: 'GD', amounts: [], transfers: [], ...policeReport }), readDocument: async () => null });
+  const files = /** @type {any} */ ({ read: async () => ({ readable: Boolean(policeReport), police: Boolean(policeReport), text: 'GD', amounts: [], transfers: [], ...policeReport }), readDocument: async () => null });
   const start = () => ({ ...createHandlers({ pool, city: fake.city, dataKey }), ...createCaseHandlers({ pool, city: fake.city, dataKey, log, askModel, files }) });
   let handlers = start();
   let delivered = 0;

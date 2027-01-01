@@ -15,7 +15,9 @@ export async function importLibrary({ pool, city, dataKey }) {
   const db = orm(pool);
   const files = createFiles({ city });
   const done = new Set((await db.select({ hash: documents.hash }).from(documents).where(and(isNull(documents.runId), isNotNull(documents.body)))).map((row) => row.hash));
-  for (const document of await city.readDocuments()) {
+  // Short notices answer most questions, and a PDF takes time to read. So text comes first.
+  const all = (await city.readDocuments()).toSorted((a, b) => Number(a.body === null) - Number(b.body === null));
+  for (const document of all) {
     const hash = fingerprint(dataKey, document);
     // Only these offices issue rules (CN-01 §1). A paper from anyone else is not shown as one.
     if (done.has(hash) || !ISSUERS.includes(document.issuer)) continue;

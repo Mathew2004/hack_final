@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { matchDebits } from '../src/cases/claim.js';
-import { allowedAmount, decideFreeze, decideRelease, judgeClaim, theftOutcome } from '../src/cases/decide.js';
+import { allowedAmount, decideFreeze, mayFreezeBeforeStory, decideRelease, judgeClaim, theftOutcome } from '../src/cases/decide.js';
 import { accountFindings, claimContradicted, directLink, theftFindings } from '../src/cases/signs.js';
 
 const NOW = Date.parse('2027-01-01T23:30:00+06:00');
@@ -26,7 +26,7 @@ test('check 5d: every combination of signs fits exactly one row', () => {
   /** @type {Record<string, number>} */
   const seen = {};
   for (let own = 0; own <= 5; own += 1) for (let about = 0; about <= 3; about += 1) for (const innocent of ['none', 'weak', 'strong']) {
-    const groups = /** @type {const} */ (['MOVEMENT', 'ACCOUNT', 'SENDERS', 'SIM', 'OTHER_REPORTS']);
+    const groups = /** @type {const} */ (['MOVEMENT', 'ACCOUNT', 'SENDERS', 'BURST', 'OTHER_REPORTS']);
     const theft = /** @type {const} */ (['ROUTE', 'VICTIM_SIDE', 'POLICE_REPORT']);
     const { verdict } = decideFreeze({
       signs: [
@@ -43,12 +43,23 @@ test('check 5d: every combination of signs fits exactly one row', () => {
   assert.equal(Object.values(seen).reduce((a, b) => a + b), 72);
 });
 
+test('a freeze for good waits for the story, unless the money is on the run or others reported it', () => {
+  const sign = (/** @type {import('../src/cases/signs.js').Group} */ group, about = 'ACCOUNT') => ({ group, about: /** @type {'ACCOUNT' | 'THEFT'} */ (about), fact: 'x' });
+  const found = (/** @type {ReturnType<typeof sign>[]} */ ...signs) => ({ signs, innocent: [], unknown: [] });
+  assert.equal(mayFreezeBeforeStory(found(sign('ACCOUNT'), sign('MOVEMENT')), false), false);
+  assert.equal(mayFreezeBeforeStory(found(sign('ACCOUNT'), sign('MOVEMENT')), true), true);
+  assert.equal(mayFreezeBeforeStory(found(sign('ACCOUNT'), sign('ROUTE', 'THEFT')), true), true);
+  // What only the caller tells us never hurries a freeze.
+  assert.equal(mayFreezeBeforeStory(found(sign('ACCOUNT'), sign('VICTIM_SIDE', 'THEFT'), sign('POLICE_REPORT', 'THEFT')), true), false);
+  assert.equal(mayFreezeBeforeStory(found(sign('OTHER_REPORTS')), false), true);
+});
+
 test('a group counts once, and facts about the theft alone never freeze', () => {
   const twice = { group: /** @type {const} */ ('MOVEMENT'), about: /** @type {const} */ ('ACCOUNT'), fact: 'x' };
   assert.equal(decideFreeze({ signs: [twice, twice], innocent: [], unknown: [] }).verdict, 'HOLD');
-  // Check 6d: SIM change and police report, but the money reached an account with no sign of its own.
+  // Check 6d: a burst and a police report, but the money reached an account with no sign of its own.
   const theft = theftFindings({
-    victim: account({ id: 'BC-1', simChanged: NOW - 2 * DAY }), victimHistory: [], now: NOW,
+    victim: account({ id: 'BC-1' }), victimHistory: [], now: NOW, burst: true,
     stolen: { ref: 'TX-1', at: NOW - 20 * MINUTE, amount: 50000n, to: 'NB-1' }, senderForwards: false, policeReport: true,
   });
   assert.equal(theft.signs.length, 2);
@@ -61,7 +72,7 @@ test('a new shop that a mule buys from is never frozen for good, whatever happen
     arrivals: [{ theftId: 1, ref: 'TX-9', amount: 5000n, at: NOW - 5 * MINUTE, account: 'NB-1', other: 'NB-7' }],
   });
   const theft = theftFindings({
-    victim: account({ id: 'BC-1', simChanged: NOW - 2 * DAY }), victimHistory: [], now: NOW, senderForwards: true, policeReport: true,
+    victim: account({ id: 'BC-1' }), victimHistory: [], now: NOW, senderForwards: true, policeReport: true, burst: true,
     stolen: { ref: 'TX-1', at: NOW - 20 * MINUTE, amount: 50000n, to: 'NB-7' },
   });
   assert.equal(theft.signs.length, 3);
@@ -96,19 +107,24 @@ test('an account that slept for months and then got a large payment', () => {
   const asleep = ['2026-07', '2026-08'].map((month) => ({ month, in: 5000, out: 4900, count: 2 }));
   const found = inspect({ account: account({ type: 'STUDENT', monthly: asleep }) });
   assert.deepEqual(found.signs.map((s) => s.group), ['ACCOUNT']);
+  // No month at all is listed for an old account: it slept for as long as the bank looks back.
+  assert.deepEqual(inspect({ account: account({ monthly: [] }) }).signs.map((s) => s.group), ['ACCOUNT']);
   const awake = ['2026-11', '2026-12'].map((month) => ({ month, in: 45000, out: 40000, count: 6 }));
   assert.equal(inspect({ account: account({ monthly: awake }) }).signs.length, 0);
 });
 
-test('a new SIM counts only beside another sign, as in the sold account of BC-C08', () => {
+test('check 6g: a new SIM is written down and never counted, on either side (CN-02 §4)', () => {
   const simChanged = NOW - DAY;
-  assert.equal(inspect({ account: account({ simChanged }) }).signs.length, 0);
-  const sold = inspect({ account: account({ type: 'SALARY', simChanged, monthly: ['2026-09', '2026-10', '2026-11', '2026-12'].map((month) => ({ month, in: 12000, out: 11000, count: 8 })) }) });
-  assert.deepEqual(sold.signs.map((s) => s.group), ['ACCOUNT', 'SIM']);
-  assert.equal(decideFreeze(sold).verdict, 'FREEZE');
-  // A sudden change also takes away the credit for a steady history.
-  assert.deepEqual(sold.innocent, []);
-  assert.equal(decideFreeze({ ...sold, signs: sold.signs.slice(0, 1) }).verdict, 'HOLD');
+  const found = inspect({ account: account({ simChanged }) });
+  assert.equal(found.signs.length, 0);
+  assert.ok(found.unknown.some((fact) => fact.includes('SIM')));
+  const busy = ['2026-09', '2026-10', '2026-11', '2026-12'].map((month) => ({ month, in: 12000, out: 11000, count: 8 }));
+  assert.deepEqual(inspect({ account: account({ type: 'SALARY', simChanged, monthly: busy }) }).signs.map((s) => s.group), ['ACCOUNT']);
+  const theft = theftFindings({
+    victim: account({ id: 'BC-1', simChanged }), victimHistory: [], now: NOW, senderForwards: false, policeReport: false,
+    stolen: { ref: 'TX-1', at: NOW - 20 * MINUTE, amount: 50000n, to: 'NB-1' },
+  });
+  assert.equal(theft.signs.length, 0);
 });
 
 test('a burst: paid together with a proven mule, unless it is a shop', () => {
@@ -136,10 +152,21 @@ test('which debit: by amount, by the named receiver, and never a guess about som
   assert.deepEqual(refs({ amounts: [50000n] }), ['a']);
   assert.deepEqual(refs({ amounts: [85000n] }), ['a', 'b']);
   assert.deepEqual(refs({ amounts: [99n] }), []);
+  // Two stolen payments, one of them named by its ID. And one of two that no record shows.
+  assert.deepEqual(refs({ amounts: [50000n, 35000n], lost: [50000n, 35000n], have: [debits[1]] }), ['a']);
+  assert.deepEqual(refs({ amounts: [50000n, 77n], lost: [50000n, 77n] }), ['a']);
   assert.deepEqual(refs({ receivers: ['NB-2'] }), ['b']);
-  assert.deepEqual(refs({ debits: [debits[2]] }), ['c']);
-  assert.deepEqual(refs({ debits: [debits[2]], receivers: ['BC-7420'] }), []);
+  assert.deepEqual(refs({ debits: [debits[2]], guess: true }), ['c']);
+  assert.deepEqual(refs({ debits: [debits[2]] }), []);
+  assert.deepEqual(refs({ debits: [debits[2]], receivers: ['BC-7420'], guess: true }), []);
   assert.deepEqual(refs({ amounts: [100n], debits: [pay('x', 'NB-1', 100n), pay('y', 'NB-2', 100n)] }), []);
+});
+
+test('a month-old private account with 45,000 is more than new. A new shop, or a small sum, is not', () => {
+  const ageOnly = (/** @type {string} */ type, /** @type {bigint} */ amount) => inspect({
+    account: account({ type, opened: NOW - 33 * DAY, monthly: [] }), arrivals: [{ theftId: 1, ref: 'TX-1', amount, at: NOW - 20 * MINUTE, account: 'NB-1', other: 'BC-1' }],
+  }).signs[0].ageOnly;
+  assert.deepEqual([ageOnly('PERSONAL', 45000n), ageOnly('PERSONAL', 9000n), ageOnly('BUSINESS', 45000n)], [false, true, true]);
 });
 
 test('small sums from new people are not strangers to worry about', () => {

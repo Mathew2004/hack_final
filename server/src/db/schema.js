@@ -121,6 +121,7 @@ export const messages = pgTable('messages', {
   // Encrypted: { text, name }.
   content: bytea('content').notNull(),
   reading: jsonb('reading'),
+  fileIds: text('file_ids').array().notNull().default([]),
   // The City knows that this message belongs to the case.
   attached: boolean('attached').notNull().default(false),
   reply: bytea('reply'),

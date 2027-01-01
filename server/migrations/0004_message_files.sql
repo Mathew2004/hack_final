@@ -1,0 +1,1 @@
+ALTER TABLE "messages" ADD COLUMN "file_ids" text[] DEFAULT '{}' NOT NULL;

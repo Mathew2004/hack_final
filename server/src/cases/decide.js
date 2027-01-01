@@ -38,7 +38,7 @@ export function decideFreeze(found) {
  * @returns {'CREDIBLE' | 'UNCLEAR' | 'NOT_THEFT'}
  */
 export function judgeClaim({ kind, debitVerified }) {
-  if (['PURCHASE_DISPUTE', 'OWN_MISTAKE', 'SPAM', 'QUESTION'].includes(kind)) return 'NOT_THEFT';
+  if (['PURCHASE_DISPUTE', 'OWN_MISTAKE', 'WITHDRAWN', 'SPAM', 'QUESTION'].includes(kind)) return 'NOT_THEFT';
   return debitVerified && ['UNAUTHORIZED', 'DECEIVED'].includes(kind) ? 'CREDIBLE' : 'UNCLEAR';
 }
 
@@ -89,3 +89,14 @@ export function decideRelease({ ours, verdict, holdShort, signs, tracedHere, exp
 
 /** @param {string} text */
 const lower = (text) => text[0].toLowerCase() + text.slice(1);
+
+/**
+ * May a freeze for good start before the caller's story is here? The story can still show that nobody
+ * stole anything, and it takes a few minutes. So only when waiting could lose the money, and two
+ * signs do not depend on the caller at all, or when somebody else reported the same account.
+ * @param {import('./signs.js').Findings} found @param {boolean} moving traced money moved a moment ago
+ */
+export function mayFreezeBeforeStory(found, moving) {
+  const groups = new Set(found.signs.filter((s) => (s.about === 'ACCOUNT' && !s.ageOnly) || s.group === 'ROUTE').map((s) => s.group));
+  return groups.has('OTHER_REPORTS') || (moving && groups.size >= 2);
+}

@@ -159,9 +159,9 @@ export function createFakeCity({ startsAt = '2027-01-01T22:50:00+06:00', endsAt 
       }
       return ref;
     },
-    /** @param {string} text @param {{ customer: string, accounts: string[], bank?: string, ref?: string | null }} who */
-    say: (text, { customer, accounts, bank = 'BCB', ref = null }) => emit({
-      kind: 'MESSAGE', id: `MSG-${state.events.length + 1}`, bank, text, transfer_ref: ref, attachments: [], customer: { id: customer, name: 'Test Person', accounts },
+    /** @param {string} text @param {{ customer: string, accounts: string[], bank?: string, ref?: string | null, files?: string[] }} who */
+    say: (text, { customer, accounts, bank = 'BCB', ref = null, files = [] }) => emit({
+      kind: 'MESSAGE', id: `MSG-${state.events.length + 1}`, bank, text, transfer_ref: ref, attachments: files.map((id) => ({ id, name: `${id}.pdf` })), customer: { id: customer, name: 'Test Person', accounts },
     }),
     /** Move the clock and deliver every result that is due. @param {number} minutes */
     pass(minutes) {

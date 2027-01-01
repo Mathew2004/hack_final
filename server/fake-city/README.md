@@ -12,6 +12,12 @@ You need PostgreSQL 16 or newer on your computer (`brew install postgresql@18`, 
 CITY_KEY=<the key of your local runner> node server/fake-city/fetch-library.js
 ```
 
+**On Windows, or without PostgreSQL:** use Docker instead. It takes the same arguments and needs the bank documents too.
+
+```bash
+npm run fake-city:docker -- easy
+```
+
 ## Every day
 
 ```bash

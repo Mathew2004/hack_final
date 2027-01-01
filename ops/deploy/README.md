@@ -79,7 +79,7 @@ curl --retry 5 --retry-connrefused --retry-delay 1 -fsS https://byte-city.shirsh
   same as in web.env. A release then replaces the worker after the web switch.
   Run exactly one. Verify that events are processed before submission.
 - Apply migrations with the owner role before each release that needs them.
-  0001 to 0003 are needed before the first release with case handling.
+  0001 to 0004 are needed before the first release with case handling.
 - Add ADMIN_EMAIL and ADMIN_PASSWORD (12 characters or more) to web.env. The web
   process creates that admin when it starts.
 - Before the first run, follow ../postgres/README.md to close public access and

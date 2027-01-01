@@ -30,7 +30,7 @@ export function createCaseHandlers({ pool, city, dataKey, log, askModel, files =
   const load = createLoader({ pool, dataKey });
   const lookups = createLookups({ pool, city });
   const acts = createActions({ pool, city, log });
-  const inbox = createMessages({ pool, city, lookups, askModel, dataKey });
+  const inbox = createMessages({ pool, city, lookups, askModel, dataKey, files });
   const look = createLook({ pool, city, lookups, actions: acts, dataKey });
 
   /** @param {number} runId */
@@ -56,19 +56,16 @@ export function createCaseHandlers({ pool, city, dataKey, log, askModel, files =
       // Half a story can sound like a quarrel over goods, so it is read together with the first message.
       const first = callers[0] ? /** @type {{ text: string }} */ (open(dataKey, callers[0].content)).text : '';
       const whole = await inbox.read(about, { text: `${first}\n\nAsked what happened, the same person wrote: ${text}`, names });
-      Object.assign(reading, { kind: whole.kind, by: whole.by, orders: whole.orders });
+      Object.assign(reading, { kind: whole.kind, by: whole.by, orders: whole.orders, victim: whole.victim });
     }
-    const stolen = await db.select({ ref: thefts.transferRef, amount: thefts.amount }).from(thefts).where(eq(thefts.caseId, caseId));
     const file = attachments.length ? await files.read(clock.cityRunId, attachments.map((item) => item.id)) : null;
     return {
       content: seal(dataKey, { text, files: file?.text ?? null }), messageId, fileIds: attachments.map((item) => item.id),
       reading: {
         ...reading,
         ...(file ? {
-          fileRead: file.readable, amounts: [...new Set([...reading.amounts, ...file.amounts])], transfers: [...new Set([...reading.transfers, ...file.transfers])],
-          // A report counts only when its payment and amount are the ones in the bank records.
-          verified: info === 'POLICE_REPORT' && file.readable && stolen.some((theft) =>
-            file.transfers.includes(theft.ref) && file.amounts.includes(String(theft.amount))),
+          file: { readable: file.readable, police: file.police, amounts: file.amounts, transfers: file.transfers },
+          amounts: [...new Set([...reading.amounts, ...file.amounts])], transfers: [...new Set([...reading.transfers, ...file.transfers])],
         } : {}),
       },
     };

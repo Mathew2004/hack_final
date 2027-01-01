@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAliaser, readAmount } from '../src/ai/alias.js';
-import { readKind, readLanguage } from '../src/ai/local.js';
+import { readKind, readLanguage, readVictim } from '../src/ai/local.js';
 import { createModelClient } from '../src/ai/openrouter.js';
 import { answerQuestion, readText } from '../src/ai/read.js';
 import { readRules } from '../src/ai/rules.js';
@@ -21,7 +21,7 @@ function fakeModel(reply) {
     },
   };
 }
-const read = { kind: 'UNAUTHORIZED', lost: '[AMOUNT_1]', transfer: null, own: null, other: null, injection: false };
+const read = { kind: 'UNAUTHORIZED', lost: '[AMOUNT_1]', more_lost: [], transfer: null, own: null, other: null, victim: 'UNKNOWN', injection: false };
 
 test('amounts in both scripts and every usual way of writing them', () => {
   for (const [text, value] of /** @type {const} */ ([
@@ -72,7 +72,8 @@ test('check 13: without a model, common phrases still work and doubt stays doubt
     ['they said they were police, fake police', 'DECEIVED'], ['amar account freeze keno??', 'UNFREEZE_REQUEST'], ['Amar account atke rakhsen keno? charen', 'UNFREEZE_REQUEST'], ['wallet theke taka tulte parchi na', 'UNFREEZE_REQUEST'],
     ['vul number e taka chole gese', 'OWN_MISTAKE'], ['You won a lottery', 'SPAM'], ['onek dhonnobad apnader', 'THANKS'], ['dhonnobad, kintu abar taka chole gese, ami pathai nai', 'UNAUTHORIZED'], ["I wasn't tricked", 'UNCLEAR'], ['help', 'UNCLEAR'],
   ])) assert.equal(readKind(text), kind, text);
-  assert.deepEqual(['আমার টাকা', 'amar taka nai', 'my money is gone'].map(readLanguage), ['bn', 'banglish', 'en']);
+  assert.deepEqual(['আমার টাকা', 'amar taka nai', 'my 500 taka is gone'].map(readLanguage), ['bn', 'banglish', 'en']);
+  assert.deepEqual(['My father was robbed', 'amar ammur account theke', 'আমার বাবার টাকা', 'it left my account', 'amar account theke', 'hello'].map(readVictim), ['OTHER', 'OTHER', 'OTHER', 'SELF', 'SELF', 'UNKNOWN']);
   const reading = await readText({ text: 'ami pathai nai 5,000', names: [], ask: null, record: async () => {} });
   assert.deepEqual([reading.by, reading.kind, reading.amounts], ['local', 'UNAUTHORIZED', ['5000']]);
 });
