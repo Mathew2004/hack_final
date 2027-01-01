@@ -25,7 +25,7 @@ export function Overview() {
       ]} />
       <h2>LLM cost</h2>
       <Table rows={data.spending} empty="No calls." columns={[
-        { title: 'Run', show: (row) => row.run }, { title: 'Task', show: (row) => row.task.replaceAll('_', ' ') }, { title: 'Model', show: (row) => row.model },
+        { title: 'Run', show: (row) => row.run ?? 'Client portal' }, { title: 'Task', show: (row) => row.task.replaceAll('_', ' ') }, { title: 'Model', show: (row) => row.model },
         { title: 'Calls', show: (row) => row.calls }, { title: 'Failed', show: (row) => row.failed }, { title: 'Cost', show: (row) => <Cost value={row.cost} /> },
       ]} />
     </section>
@@ -46,7 +46,7 @@ export function People() {
   );
   return (
     <section>
-      <h1>Banks and officers</h1>
+      <h1>Banks, officers and clients</h1>
       <p className="quiet">Suspending a bank closes its portal only. The AI goes on with every case.</p>
       <Problem error={problem ?? error} />
       <h2>Banks</h2>
@@ -58,6 +58,11 @@ export function People() {
       <Table rows={data?.officers ?? null} empty="Nobody has signed up." columns={[
         { title: 'Email', show: (row) => row.email }, { title: 'Bank', show: (row) => row.bank }, { title: 'State', show: (row) => <Badge>{row.status}</Badge> },
         { title: 'Change', show: (row) => buttons(`/admin/officers/${row.id}`, row.status) },
+      ]} />
+      <h2>Clients</h2>
+      <Table rows={data?.clients ?? null} empty="Nobody has signed up." columns={[
+        { title: 'Email', show: (row) => row.email }, { title: 'Name', show: (row) => row.name }, { title: 'Says they use', show: (row) => row.bank }, { title: 'State', show: (row) => <Badge>{row.status}</Badge> },
+        { title: 'Change', show: (row) => buttons(`/admin/clients/${row.id}`, row.status) },
       ]} />
     </section>
   );

@@ -21,11 +21,11 @@ export function useData(path, everyMs = 0) {
   return { ...state, reload };
 }
 
-/** City time. The city is at UTC+6. @param {{ at: string | number | null }} props */
-export function Time({ at }) {
+/** City time. The city is at UTC+6. @param {{ at: string | number | null, day?: boolean }} props `day` adds the date */
+export function Time({ at, day = false }) {
   if (!at) return <span className="quiet">–</span>;
   const date = new Date(at);
-  return <time dateTime={date.toISOString()}>{date.toLocaleTimeString('en-GB', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit' })}</time>;
+  return <time dateTime={date.toISOString()}>{date.toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit', ...(day ? { day: 'numeric', month: 'short' } : {}) })}</time>;
 }
 
 /** Whole taka, exact. An unknown amount is never shown as zero. @param {{ value: string | null | undefined }} props */
@@ -67,6 +67,19 @@ export function Table({ columns, rows, empty = 'Nothing here yet.', onPick }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Every sign-up names a bank. */
+export function BankChoice() {
+  const { data: banks } = useData('/banks');
+  return (
+    <label>Bank
+      <select name="bank" required defaultValue="">
+        <option value="" disabled>Choose your bank</option>
+        {(banks ?? []).map((/** @type {any} */ bank) => <option key={bank.id} value={bank.id}>{bank.name}</option>)}
+      </select>
+    </label>
   );
 }
 

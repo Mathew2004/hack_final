@@ -32,7 +32,7 @@ export async function wakeCase(tx, { id, runId }, inSeconds = 0) {
 
 /**
  * @param {import('../db/drizzle.js').Db} db
- * @param {{ runId: number, caseId?: number | null, messageId?: number | null }} about
+ * @param {{ runId?: number, caseId?: number | null, messageId?: number | null, reportId?: number }} about
  * @returns {(usage: import('../ai/openrouter.js').Usage) => Promise<void>}
  */
 export const recordUsage = (db, about) => async (usage) => {

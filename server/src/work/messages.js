@@ -4,19 +4,13 @@ import { asksBalance, complainsAboutFreeze } from '../ai/local.js';
 import { balanceMessage, words } from '../cases/words.js';
 import { open, seal } from '../crypto.js';
 import { inTransaction, orm } from '../db/drizzle.js';
-import { cases, documents, llmCalls, messages, notices, thefts } from '../db/schema.js';
+import { cases, llmCalls, messages, thefts } from '../db/schema.js';
 import { record, recordUsage, wakeCase } from './journal.js';
 import { LIVE } from './picture.js';
+import { cityDay, publicSources } from './sources.js';
 
 const RUN_BUDGET_USD = 0.5;
 const MAX_REPLIES = 2;
-const SHORT_DOCUMENT = 1300;
-
-/** Such as "Friday 2027-01-01". The city is at UTC+6. @param {number} now */
-function cityDay(now) {
-  const local = new Date(now + 6 * 3600 * 1000);
-  return `${local.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })} ${local.toISOString().slice(0, 10)}`;
-}
 
 /**
  * Understand a message and decide where it belongs (V3 §7, Matching messages).
@@ -171,7 +165,7 @@ export function createMessages({ pool, city, lookups, askModel, dataKey, files }
       else if (asksBalance(text)) content = await ownBalance(message, reading, clock);
       else {
         const found = await answerQuestion({
-          question: text, names: [name], today: cityDay(clock.now), ask: await modelFor(clock.id), sources: await publicSources(message.bank, text),
+          question: text, names: [name], today: cityDay(clock.now), ask: await modelFor(clock.id), sources: await publicSources(db, message.bank, text),
           record: recordUsage(db, { runId: clock.id, messageId: message.id }),
         });
         content = found?.answer ?? words('NO_ANSWER', reading.language);
@@ -205,24 +199,6 @@ export function createMessages({ pool, city, lookups, askModel, dataKey, files }
       frozen: view.freezes.filter((freeze) => !['LAPSED', 'RELEASED'].includes(freeze.status)).reduce((sum, freeze) => sum + BigInt(freeze.amount), 0n),
     }] : []));
     return own.length ? balanceMessage(reading.language, own) : words('NO_ANSWER', reading.language);
-  }
-
-  /** The bank's notices, read fresh, and its documents that may answer. @param {string} bank @param {string} question */
-  async function publicSources(bank, question) {
-    const [own, library] = await Promise.all([
-      db.select().from(notices).where(eq(notices.bank, bank)),
-      db.select().from(documents).where(and(isNull(documents.runId), inArray(documents.issuer, [bank, 'CITY']))),
-    ]);
-    const asked = new Set(question.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter((word) => word.length > 3));
-    const ranked = library.filter((doc) => doc.body).map((doc) => {
-      const body = String(doc.body).toLowerCase();
-      const hits = [...asked].filter((word) => body.includes(word) || doc.title.toLowerCase().includes(word)).length;
-      return { doc, score: hits + (String(doc.body).length <= SHORT_DOCUMENT && doc.issuer === bank ? 0.5 : 0) };
-    }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score || b.doc.effective.localeCompare(a.doc.effective)).slice(0, 6);
-    return [
-      ...own.map((notice) => ({ id: `notice:${notice.id}`, title: 'Notice from the bank', date: notice.updatedAt.toISOString().slice(0, 10), text: notice.body })),
-      ...ranked.map(({ doc }) => ({ id: doc.cityId, title: doc.title, date: doc.effective, text: String(doc.body).slice(0, 4000) })),
-    ];
   }
 
   return { receive, read };

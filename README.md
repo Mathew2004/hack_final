@@ -22,6 +22,7 @@ Open [localhost:3000](http://127.0.0.1:3000). The check runs JavaScript type che
 | `GET /health/ready` | 200 after a successful database probe, otherwise 503. Only checks infrastructure. |
 | `POST /events` | 200 once the event and its job are saved. 401 for a wrong key, 400 for a bad event, 503 if it cannot be stored |
 | `/api/*` | The portal. Every route checks role, bank and approval. See `server/src/portal/routes.js` |
+| `/api/reports`, `/api/client/signup` | The customer portal at `/#/client`. A client opens a case and the worker answers it. It never reaches the City, so it cannot freeze money ([V3 §9](plan/V3.md)) |
 | `GET /` | Built React shell when `web/dist` exists |
 | Other paths | JSON 404, no implicit SPA fallback |
 

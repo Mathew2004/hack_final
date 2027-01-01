@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { api } from '../api.js';
-import { Problem, useData } from '../parts.jsx';
+import { BankChoice, Problem } from '../parts.jsx';
 
 /** @param {import('react').FormEvent<HTMLFormElement>} event */
-const fields = (event) => {
+export const fields = (event) => {
   event.preventDefault();
   return Object.fromEntries(new FormData(event.currentTarget));
 };
@@ -21,12 +21,12 @@ export function SignIn({ onDone }) {
       <Problem error={error} />
       <button>Sign in</button>
       <p className="quiet">New fraud officer? <a href="#/signup">Ask for access</a></p>
+      <p className="quiet">Bank customer? <a href="#/client">Customer sign-in</a></p>
     </form>
   );
 }
 
 export function SignUp() {
-  const { data: banks } = useData('/banks');
   const [error, setError] = useState(/** @type {Error | null} */ (null));
   const [sent, setSent] = useState(false);
   if (sent) {
@@ -37,12 +37,7 @@ export function SignUp() {
       api('/signup', { method: 'POST', body: fields(event) }).then(() => setSent(true), setError);
     }}>
       <h1>Ask for access</h1>
-      <label>Bank
-        <select name="bank" required defaultValue="">
-          <option value="" disabled>Choose your bank</option>
-          {(banks ?? []).map((/** @type {any} */ bank) => <option key={bank.id} value={bank.id}>{bank.name}</option>)}
-        </select>
-      </label>
+      <BankChoice />
       <label>Work email <input name="email" type="email" autoComplete="username" required /></label>
       <label>Password, at least 12 characters <input name="password" type="password" minLength={12} autoComplete="new-password" required /></label>
       <Problem error={error} />

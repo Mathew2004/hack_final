@@ -21,7 +21,7 @@ export const caseStatus = pgEnum('case_status', ['OPEN', 'CLOSING', 'CLOSED']);
 export const holdStatus = pgEnum('hold_status', ['STARTING', 'ACTIVE', 'UNDER_REVIEW', 'LAPSED', 'RELEASED']);
 export const bankStatus = pgEnum('bank_status', ['NEW', 'PENDING', 'APPROVED', 'SUSPENDED']);
 export const userStatus = pgEnum('user_status', ['PENDING', 'APPROVED', 'SUSPENDED']);
-export const userRole = pgEnum('user_role', ['ADMIN', 'OFFICER']);
+export const userRole = pgEnum('user_role', ['ADMIN', 'OFFICER', 'CLIENT']);
 
 /** The City reuses R-1, so every other table points at our own id. */
 export const runs = pgTable('runs', {
@@ -259,8 +259,10 @@ export const steps = pgTable('steps', {
 
 export const llmCalls = pgTable('llm_calls', {
   id: id(),
-  runId: runId(),
+  // Empty for a report from the client portal, which has no run.
+  runId: bigint('run_id', { mode: 'number' }).references(() => runs.id),
   caseId: caseId(),
+  reportId: bigint('report_id', { mode: 'number' }).references(() => reports.id),
   messageId: bigint('message_id', { mode: 'number' }).references(() => messages.id),
   task: text('task').notNull(),
   model: text('model').notNull(),
@@ -310,7 +312,9 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   passwordHash: text('password_hash').notNull(),
   role: userRole('role').notNull(),
-  // Empty for the admin.
+  // Only clients give one. It is hidden from the model like any other name.
+  name: text('name'),
+  // Empty for the admin. For a client it is the bank they say they use, which nobody has checked.
   bank: text('bank').references(() => banks.id),
   status: userStatus('status').notNull().default('PENDING'),
   createdAt: time('created_at').notNull().defaultNow(),
@@ -330,3 +334,39 @@ export const notices = pgTable('notices', {
   body: text('body').notNull(),
   updatedAt: time('updated_at').notNull().defaultNow(),
 });
+
+/**
+ * A case that a client opened in our own portal. The City does not know it, so it can never lead to
+ * a freeze, and it stays apart from `cases`.
+ */
+export const reports = pgTable('reports', {
+  id: id(),
+  userId: bigint('user_id', { mode: 'number' }).notNull().references(() => users.id),
+  bank: text('bank').notNull().references(() => banks.id),
+  title: bytea('title').notNull(),
+  // The browser makes it, so a repeated click opens one report.
+  key: uuid('key').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+}, (t) => [unique('reports_user_id_key').on(t.userId, t.key), index('reports_bank').on(t.bank)]);
+
+/** What the client wrote, and our answers. Rows are added, and the text is never edited. */
+export const reportMessages = pgTable('report_messages', {
+  id: id(),
+  reportId: bigint('report_id', { mode: 'number' }).notNull().references(() => reports.id),
+  fromClient: boolean('from_client').notNull(),
+  content: bytea('content').notNull(),
+  key: uuid('key').notNull().defaultRandom(),
+  createdAt: time('created_at').notNull().defaultNow(),
+  // For a client's message: what we understood, and the work on its answer.
+  reading: jsonb('reading'),
+  tries: integer('tries').notNull().default(0),
+  leasedUntil: time('leased_until'),
+  answeredAt: time('answered_at'),
+  // For an answer: why we said it, for the bank and the admin.
+  reason: text('reason'),
+  documents: text('documents').array().notNull().default([]),
+  doubts: text('doubts').array().notNull().default([]),
+}, (t) => [
+  unique('report_messages_report_id_key').on(t.reportId, t.key),
+  index('report_messages_open').on(t.id).where(sql`${t.fromClient} and ${t.answeredAt} is null`),
+]);

@@ -5,7 +5,7 @@ const lifecycle = z.strictObject({
   event: z.enum(['listening', 'stopping', 'stopped', 'worker_db_ok', 'worker_started', 'migrated']),
 });
 const failure = z.strictObject({
-  event: z.enum(['startup_failed', 'pool_error', 'fatal', 'shutdown_failed', 'worker_db_failed', 'migration_failed', 'queue_error', 'event_conflict', 'library_failed']),
+  event: z.enum(['startup_failed', 'pool_error', 'fatal', 'shutdown_failed', 'worker_db_failed', 'migration_failed', 'queue_error', 'event_conflict', 'library_failed', 'report_failed']),
 });
 // Codes are fixed words from the City or from us. Digits are refused, so no ID or phone fits.
 const work = z.strictObject({
@@ -17,7 +17,7 @@ const access = z.strictObject({
   event: z.enum(['http_completed', 'http_aborted']),
   requestId: z.uuidv4(),
   method,
-  route: z.enum(['live', 'ready', 'events', 'index', 'asset', 'session', 'signup', 'admin', 'cases', 'bank', 'unmatched']),
+  route: z.enum(['live', 'ready', 'events', 'index', 'asset', 'session', 'signup', 'admin', 'cases', 'bank', 'reports', 'unmatched']),
   status: z.int().min(100).max(599).nullable(),
   durationMs: z.number().nonnegative(),
 });

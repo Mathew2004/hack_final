@@ -152,7 +152,7 @@ export function createQueries({ pool, dataKey }) {
     async overview() {
       const [spending, work, unknown, latest] = await Promise.all([
         db.select({ run: runs.cityRunId, task: llmCalls.task, model: llmCalls.model, calls: sql`count(*)`.mapWith(Number), failed: sql`count(*) filter (where not ${llmCalls.ok})`.mapWith(Number), cost: sql`sum(${llmCalls.cost})`.mapWith(String) })
-          .from(llmCalls).innerJoin(runs, eq(runs.id, llmCalls.runId)).groupBy(runs.id, runs.cityRunId, llmCalls.task, llmCalls.model).orderBy(desc(runs.id)),
+          .from(llmCalls).leftJoin(runs, eq(runs.id, llmCalls.runId)).groupBy(runs.id, runs.cityRunId, llmCalls.task, llmCalls.model).orderBy(sql`${runs.id} desc nulls last`),
         db.select({ id: jobs.id, run: runs.cityRunId, kind: jobs.kind, status: jobs.status, error: jobs.error, attempts: jobs.attempts, caseId: jobs.caseId, at: jobs.createdAt })
           .from(jobs).innerJoin(runs, eq(runs.id, jobs.runId)).where(or(eq(jobs.status, 'FAILED'), and(sql`${jobs.error} is not null`, eq(jobs.status, 'READY')))).orderBy(desc(jobs.id)).limit(PAGE),
         db.select({ id: actions.id, run: runs.cityRunId, type: actions.type, status: actions.status, caseId: actions.caseId, tries: actions.tries, reason: sql`${actions.result}->>'reason'`.mapWith(String) })
@@ -171,16 +171,19 @@ export function createQueries({ pool, dataKey }) {
       return mask(viewer, rows.map(({ step: { banks: _banks, key: _key, ...step }, run }) => ({ ...step, run })));
     },
     async people() {
-      const [all, officers] = await Promise.all([
+      const [all, officers, clients] = await Promise.all([
         db.select({ id: banks.id, name: banks.name, status: banks.status, cases: sql`(select count(*) from cases c where banks.id = any(c.banks))`.mapWith(Number) }).from(banks).orderBy(asc(banks.id)),
         db.select({ id: users.id, email: users.email, bank: users.bank, status: users.status, createdAt: users.createdAt }).from(users).where(eq(users.role, 'OFFICER')).orderBy(desc(users.id)),
+        db.select({ id: users.id, email: users.email, name: users.name, bank: users.bank, status: users.status }).from(users).where(eq(users.role, 'CLIENT')).orderBy(desc(users.id)).limit(PAGE),
       ]);
-      return { banks: all, officers };
+      return { banks: all, officers, clients };
     },
     /** Opens or closes a portal and nothing else. The cases go on. @param {string} id @param {'APPROVED' | 'SUSPENDED'} status */
     setBank: async (id, status) => (await db.update(banks).set({ status }).where(eq(banks.id, id)).returning({ id: banks.id, status: banks.status }))[0],
     /** @param {number} id @param {'APPROVED' | 'SUSPENDED'} status */
     setOfficer: async (id, status) => (await db.update(users).set({ status }).where(and(eq(users.id, id), eq(users.role, 'OFFICER'))).returning({ id: users.id, status: users.status }))[0],
+    /** @param {number} id @param {'APPROVED' | 'SUSPENDED'} status */
+    setClient: async (id, status) => (await db.update(users).set({ status }).where(and(eq(users.id, id), eq(users.role, 'CLIENT'))).returning({ id: users.id, status: users.status }))[0],
     bankNames: () => db.select({ id: banks.id, name: banks.name }).from(banks).orderBy(asc(banks.id)),
     /** The five banks of the city, before anyone signs up. */
     async ensureBanks() {
