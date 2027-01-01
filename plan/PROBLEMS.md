@@ -2,13 +2,33 @@
 
 Review of [Claude's V2 plan](V2.md) against the [hackathon brief](../PROBLEM_RAW.md) and [project instructions](../AGENTS.md). These are design risks and proposed checks. The local Test Runner was unreachable during review, so API capabilities remain unverified.
 
+## Status after checking against the City API
+
+[V2](V2.md) was updated on 1 January 2027. The text below this table describes V2 **before** that update.
+
+| # | Verdict | Result in V2 |
+|---|---|---|
+| 1 | Right | Answered by [CONTRACT.md](../docs/CONTRACT.md). Partial release does not exist, and V2 no longer assumes it |
+| 2 | Right | Account roles come before ownership checks |
+| 3 | Right | The caller's story no longer counts against the recipient, and related signs count once |
+| 4 | Partly right | The range is now recorded. Stolen-first tracing stays, because a minimum of ৳0 must not block a freeze by itself |
+| 5 | Right | Account and theft rows are locked before reserving |
+| 6 | Right | An unknown action blocks only its own account and theft |
+| 7 | Right | Two drafts must agree, otherwise no new freezes at that bank |
+| 8 | Right | Provisional cases added |
+| 9 | Partly right | Slow AI calls never blocked other cases, but deadlines are now explicit. The bank handshake still goes first, which the order below leaves out |
+| 10 | Right | 24-message test saved in `server/eval/`. Scans are read on our server |
+| 11 | Right | Portal starts with the backend, the runner moves to the VPS, and row-level security is optional |
+
+**Also found in the contract:** only one freeze request for each account in a case, freezes take about 54 real seconds, and only confirmed freezes count at the end.
+
 **First milestone:** Run one supported theft through investigation, freeze, and closure. Then run one false complaint and show why the system refused it. Both cases should have a persistent timeline, evidence, and estimated LLM cost.
 
 ## P0 — Resolve before automating freezes
 
 ### 1. Several actions depend on unverified API features
 
-[V2 §2](V2.md#L20) lists open questions, but later sections assume partial releases, balance information, and ways to settle unanswered requests.
+[V2 §2](V2.md#2-what-the-city-api-allows) lists open questions, but later sections assume partial releases, balance information, and ways to settle unanswered requests.
 
 - [ ] Read the [runner docs](http://localhost:12027/docs). Record request shapes, evidence types, time units, approval rules, release options, replay behavior, and retry guarantees in `docs/CONTRACT.md`.
 - [ ] Document how to distinguish a reused `R-1` from a restart of the same run. Include what unconnected banks expose.
@@ -16,7 +36,7 @@ Review of [Claude's V2 plan](V2.md) against the [hackathon brief](../PROBLEM_RAW
 
 ### 2. Ownership checks can reject a real victim
 
-[V2 §7A](V2.md#L160) asks whether the caller owns the account they mention. A victim may mention both ends of a transfer.
+[V2 §7A](V2.md#7-fraud-decisions) asks whether the caller owns the account they mention. A victim may mention both ends of a transfer.
 
 - [ ] Extract the source, recipient, and account under dispute separately. Verify ownership of the affected source for theft reports and the frozen account for release requests. Use verified transfers to investigate recipients without disclosing their private data.
 
@@ -36,7 +56,7 @@ Here the caller must own `BC-123`. The recipient is `NB-456`. Extract these role
 
 ### 3. A claim or correlated signals can trigger an unjustified freeze
 
-[V2 §7D](V2.md#L193) counts a scam story as one sign against the recipient. One sign can trigger a temporary freeze. Rapid forwarding and splitting can also describe a single legitimate supplier payment.
+[V2 §7](V2.md#7-fraud-decisions) counts a scam story as one sign against the recipient. One sign can trigger a temporary freeze. Rapid forwarding and splitting can also describe a single legitimate supplier payment.
 
 - [ ] Assess the theft claim, amount attributable to the theft, recipient involvement, and urgency separately. Require independent support for recipient involvement. Record counterevidence and uncertainty.
 - [ ] Treat urgency as a reason to investigate faster. Apply the current bank policy and evidence requirements before any hold.
@@ -66,7 +86,7 @@ Here the caller must own `BC-123`. The recipient is `NB-456`. Extract these role
 
 ### 4. Mixed balances make the money trail uncertain
 
-[V2 §7C](V2.md#L169) assumes stolen funds leave first. If an account has ৳100,000 of legitimate funds, receives ৳10,000 stolen, then sends ৳10,000, the outgoing payment could contain anywhere from ৳0 to ৳10,000 of the stolen funds.
+[V2 §7C](V2.md#7-fraud-decisions) assumes stolen funds leave first. If an account has ৳100,000 of legitimate funds, receives ৳10,000 stolen, then sends ৳10,000, the outgoing payment could contain anywhere from ৳0 to ৳10,000 of the stolen funds.
 
 - [ ] Use stolen-first tracing to find possible destinations. Label uncertain attribution in decisions and the money map. Track each theft's remaining allocation across splits, merges, loops, and cash-outs.
 
@@ -91,12 +111,12 @@ Use the upper bound to select accounts to monitor. Preserve dependencies between
 
 ### 5. Two cases can reserve the same balance
 
-[V2 §4](V2.md#L81) serializes jobs by case. Two victims can have separate cases involving the same destination.
+[V2 §4](V2.md#4-event-path-and-speed) serializes jobs by case. Two victims can have separate cases involving the same destination.
 
 - [ ] In one database transaction, lock the relevant account and theft allocation rows, check holds and outstanding reservations, then reserve funds and save the planned action. Commit before the network call. Confirm whether the City's available balance already excludes holds.
 
-Victim A ── ৳50,000 ──┐
 ```text
+Victim A ── ৳50,000 ──┐
                        ├── Criminal Account X
 Victim B ── ৳40,000 ──┘
 
@@ -122,7 +142,7 @@ Count each reservation once as it becomes a confirmed hold. Enforce both the per
 
 ### 6. A lost response can cause duplicate actions or block recovery
 
-[V2 §5](V2.md#L105) waits for every uncertain action to settle before allowing new freezes on restart. A single unavailable bank could delay unrelated cases. A missing result also does not prove a request failed.
+[V2 §5](V2.md#5-actions-and-failures) waits for every uncertain action to settle before allowing new freezes on restart. A single unavailable bank could delay unrelated cases. A missing result also does not prove a request failed.
 
 - [ ] Keep uncertain amounts reserved. Reconcile using documented action status, replay, or idempotency guarantees. Block only conflicting work while unrelated cases continue.
 - **Check** — Drop a response after the bank accepts a freeze, restart the worker, and replay the result twice. Verify one effective hold and continued progress for another bank.
@@ -131,7 +151,7 @@ Count each reservation once as it becomes a confirmed hold. Enforce both the per
 
 ### 7. A replacement policy may be misinterpreted
 
-[V2 §8](V2.md#L218) leaves the fallback unclear when a new rule fails validation. A matching quote alone cannot establish that the extracted threshold or exception is correct.
+[V2 §8](V2.md#8-bank-rules) leaves the fallback unclear when a new rule fails validation. A matching quote alone cannot establish that the extracted threshold or exception is correct.
 
 - [ ] Version rules per run and bank. Recheck affected holds and confirmation deadlines. If authority is unclear, keep investigating and withhold unsupported actions. Follow explicit API corrections and record conflicts.
 
@@ -151,12 +171,12 @@ Save the policy version and document reference with every policy decision. An ac
 
 ### 8. Early messages may lack transaction IDs
 
-[V2 §7](V2.md#L207) matches thefts by transfer ID. An initial complaint may contain only an amount, followed later by a receipt or answer.
+[V2 §7](V2.md#7-fraud-decisions) matches thefts by transfer ID. An initial complaint may contain only an amount, followed later by a receipt or answer.
 
 - [ ] Persist provisional cases using run, caller, and available conversation references. Treat amount and time as clues. Merge only with sufficient evidence and preserve each caller's disclosure permissions.
 
-Message 1: আমার ৫০ হাজার টাকা চলে গেছে।
 ```text
+Message 1: আমার ৫০ হাজার টাকা চলে গেছে।
 Message 2: আজ সকাল ১০টার দিকে।
 Message 3: Transaction ID TX-123.
 ```
@@ -167,7 +187,7 @@ Keep the source account when known. Use the reply or conversation reference to a
 
 ### 9. Case deadlines can expire during AI calls
 
-[V2 §§4–6](V2.md#L84) targets a first freeze request in under ten seconds. Two sequential six-second model attempts can exceed that target. One city minute lasts nine real seconds during judging.
+[V2 §§4–6](V2.md#4-event-path-and-speed) targets a first freeze request in under ten seconds. Two sequential six-second model attempts can exceed that target. One city minute lasts nine real seconds during judging.
 
 - [ ] Persist case state, pending actions, and deadlines for watches, approvals, confirmations, and closure. Schedule urgent work by city time. Bound model retries by time remaining and rebuild timers after restart.
 
@@ -224,7 +244,7 @@ Order work by the next deadline, allowing time for the bank to complete its acti
 
 ### 10. AI accuracy, redaction, and scanned files need joint testing
 
-[V2 §6](V2.md#L125) reports small benchmark samples. Aliasing can obscure which amount was intended, and a PDF with a partial text layer may omit critical evidence.
+[V2 §6](V2.md#6-ai-what-it-does-and-never-does) reports small benchmark samples. Aliasing can obscure which amount was intended, and a PDF with a partial text layer may omit critical evidence.
 
 - [ ] Test Bangla, Banglish, Bengali digits, negation, multiple amounts, conflicting IDs, and instructions embedded in files. Preserve semantic roles through aliasing. Flag incomplete extraction and request missing evidence when image processing is unavailable under [project privacy rules](../AGENTS.md).
 
@@ -258,7 +278,7 @@ Extract `AMOUNT_1` as sent and `AMOUNT_2` as intended. Preserve comparisons, neg
 
 ### 11. Portal and deployment work starts too late
 
-[V2 §11](V2.md#L270) gives both panels and the first full run the same 30-minute slot unless work starts earlier. The proposed public tunnel also exposes the runner dashboard.
+[V2 §11](V2.md#11-build-schedule) gives both panels and the first full run the same 30-minute slot unless work starts earlier. The proposed public tunnel also exposes the runner dashboard.
 
 - [ ] Start authentication, bank-scoped queries, the case timeline, and deployment alongside backend work. Use a restricted connection to the runner or test the production image locally. Keep PostgreSQL private by default.
 - [ ] Prioritize mandatory features. Defer officer corrections, map polish, and extra automation if time runs short.
@@ -391,4 +411,4 @@ Keep logs private from the first commit. P2 covers verifying the bonus with a se
 
 ## Final handoff
 
-Use [V2's test checklist](V2.md#L286) and [submission checklist](V2.md#L307). Record which tests passed, which were skipped, and any remaining risks. Submit by **4:00 PM on 1 January 2027**. After that, only restart the submitted version.
+Use [V2's test checklist](V2.md#12-checks-before-submitting) and [submission checklist](V2.md#13-submission-and-demo). Record which tests passed, which were skipped, and any remaining risks. Submit by **4:00 PM on 1 January 2027**. After that, only restart the submitted version.

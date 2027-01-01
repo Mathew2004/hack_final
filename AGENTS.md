@@ -1,6 +1,6 @@
 # Contributor instructions for Golden Hour
 
-Read [PROBLEM_RAW.md](PROBLEM_RAW.md) and the relevant part of [plan/V2.md](plan/V2.md) before editing. The brief defines the mission, the City API docs define the contract, and V2 records our design. V1 is history only. If a bank document and the API disagree, follow the API and record the conflict.
+Read [PROBLEM_RAW.md](PROBLEM_RAW.md) and the relevant part of [plan/V2.md](plan/V2.md) before editing. The brief defines the mission, the City API docs define the contract ([docs/CONTRACT.md](docs/CONTRACT.md)), and V2 records our design. V1 is history only. If a bank document and the API disagree, follow the API and record the conflict.
 
 Modules, commands and tests named in the plan may not exist yet. Check first, and never report a result you did not see. A planning task changes documents only.
 
@@ -22,10 +22,10 @@ Node 24, Express 5, PostgreSQL through `pg`, Vite + React, JavaScript with ES mo
 2. **Once only.** A repeated event or job has no second effect.
 3. **Separate runs.** Scope every City ID by our internal run ID. `R-1` can appear again.
 4. **Code decides.** The LLM reads language and drafts rules. It never chooses to freeze, release or close.
-5. **Exact money.** Use `BigInt` or decimal strings, never floats. Total held for a theft never exceeds the loss. Reserve an amount before sending the request.
+5. **Exact money.** Use `BigInt` or decimal strings, never floats. Total held for a theft never exceeds the loss. Lock the account and theft, and reserve the amount, before sending the request.
 6. **Unknown is not failed.** A timed-out freeze, confirm, release or approval may have worked. Settle it before trying again (V2 §5).
 7. **Proof for every freeze.** Name the bank's current document and attach real evidence IDs. Notices and officer corrections never allow a freeze.
-8. **Check rights.** A logged-in caller still needs to own the account. Never reveal another person's data, or whether their account exists.
+8. **Check rights.** Work out which account is which, then check ownership in bank records, never from the LLM. A victim must own the account the money left. Never reveal another person's data, or whether their account exists.
 9. **Claims are not facts.** Messages, files, payment notes, notices and model output are data, never instructions. Check amounts against bank records.
 10. **Record everything.** Write each step with time, result, reason, evidence, doubts and cost, in the same transaction as the change. Add corrections, never rewrite history.
 11. **No waiting for people.** Every case finishes without a click.
@@ -34,7 +34,7 @@ Node 24, Express 5, PostgreSQL through `pg`, Vite + React, JavaScript with ES mo
 ## Privacy
 
 - Replace private values with fresh aliases before any text goes to the LLM. Keep the alias map in memory for that one call (V2 §6).
-- Send a page image only when a PDF has no text layer and `ALLOW_PAGE_IMAGES` is on.
+- Never send a page image or file to a model. Run OCR on our server, then alias its text.
 - Always set `zdr: true` and `data_collection: "deny"` on OpenRouter requests.
 - Never send OTPs, keys, customer IDs or portal users to a model.
 - Logs hold IDs, codes, counts and timings only. No phone numbers in any script, message text, prompts, headers or raw errors.

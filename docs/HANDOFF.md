@@ -2,7 +2,7 @@
 
 ## Where to start
 
-1. Verify the runner contract against its public docs using [V2 §2](../plan/V2.md#2-contract-gate-do-this-first). Record the answers in `docs/CONTRACT.md`. Keep real payloads, secrets and team details out of the repository.
+1. Verify the runner contract against its public docs using [V2 §2](../plan/V2.md#2-what-the-city-api-allows). Record the answers in `docs/CONTRACT.md`. Keep real payloads, secrets and team details out of the repository.
 2. Add reviewed migrations using the existing [PostgreSQL roles](../ops/postgres/README.md). Keep schema changes separate from server startup. Test against a disposable database.
 3. Build the first vertical slice from authenticated ingress through a durable job. Replace the disabled handler only when a committed event and job are guaranteed before HTTP 200. Test concurrent duplicates, restart, unavailable storage and replay before registration.
 4. Replace the worker preflight with a supervised worker when the queue exists. Reuse the pool and logger. Handle signal-driven draining, loss of leases and ambiguous external outcomes. Never automatically retry a transaction that performs network I/O.

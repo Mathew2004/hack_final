@@ -1,6 +1,6 @@
 # City API contract
 
-Read from the Test Runner's public docs (`http://localhost:12027/docs`, "Byte City API" version 1) on 1 January 2027. This answers the questions in [V2 §2](../plan/V2.md#2-contract-gate-do-this-first).
+Read from the Test Runner's public docs (`http://localhost:12027/docs`, "Byte City API" version 1) on 1 January 2027. This answers the questions in [V2 §2](../plan/V2.md#2-what-the-city-api-allows).
 
 **Source:** the published API docs only. No run has been played yet, so behaviour marked "check in a run" is still unproven.
 
@@ -105,7 +105,7 @@ Sent to our one URL with the same bearer key. Without a `200` within 5 seconds, 
 - **End of run:** a freeze that is still temporary or under review at the end "doesn't count". Confirm or release before `ends_at`.
 - **Closing:** it is final, and a temporary freeze still lapses afterwards. Settle freezes before closing.
 - **Rate limit:** 10 requests a second for each run needs a limiter shared by all workers, with freezes ahead of lookups.
-- **SIM swap sign:** accounts at connected banks show `sim_changed`, which V2 §7 does not use yet.
+- **SIM swap sign:** accounts at connected banks show `sim_changed`. V2 §7 uses it as support for a theft claim.
 
 ## Check in a run
 
