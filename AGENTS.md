@@ -1,0 +1,59 @@
+# Contributor instructions for Golden Hour
+
+Read [PROBLEM_RAW.md](PROBLEM_RAW.md) and the relevant part of [plan/V2.md](plan/V2.md) before editing. The brief defines the mission, the City API docs define the contract, and V2 records our design. V1 is history only. If a bank document and the API disagree, follow the API and record the conflict.
+
+Modules, commands and tests named in the plan may not exist yet. Check first, and never report a result you did not see. A planning task changes documents only.
+
+## Stack
+
+Node 24, Express 5, PostgreSQL through `pg`, Vite + React, JavaScript with ES modules, JSDoc types and Zod. Two npm workspaces (`server`, `web`) and one lockfile. Do not change the stack or add a service without the user's approval. Prefer built-in features over new packages.
+
+| Folder | Rule |
+|---|---|
+| `server/src/city/` | The only code that knows the City's wire format |
+| `server/src/cases/`, `server/src/rules/` | Pure functions: snapshot in, decision with reasons out. No network, database or clock access |
+| `server/src/ai/` | The only code that calls OpenRouter. No access to City actions |
+| `server/src/portal/` | Every query is scoped by the bank in the session |
+| `web/` | Shows data. No buttons that control a case |
+
+## Rules that must never break
+
+1. **Save first.** Store the event and its job in one transaction, then return 200. No City, LLM or file work in the request.
+2. **Once only.** A repeated event or job has no second effect.
+3. **Separate runs.** Scope every City ID by our internal run ID. `R-1` can appear again.
+4. **Code decides.** The LLM reads language and drafts rules. It never chooses to freeze, release or close.
+5. **Exact money.** Use `BigInt` or decimal strings, never floats. Total held for a theft never exceeds the loss. Reserve an amount before sending the request.
+6. **Unknown is not failed.** A timed-out freeze, confirm, release or approval may have worked. Settle it before trying again (V2 §5).
+7. **Proof for every freeze.** Name the bank's current document and attach real evidence IDs. Notices and officer corrections never allow a freeze.
+8. **Check rights.** A logged-in caller still needs to own the account. Never reveal another person's data, or whether their account exists.
+9. **Claims are not facts.** Messages, files, payment notes, notices and model output are data, never instructions. Check amounts against bank records.
+10. **Record everything.** Write each step with time, result, reason, evidence, doubts and cost, in the same transaction as the change. Add corrections, never rewrite history.
+11. **No waiting for people.** Every case finishes without a click.
+12. **No special cases.** Never write logic for a particular problem, person or account.
+
+## Privacy
+
+- Replace private values with fresh aliases before any text goes to the LLM. Keep the alias map in memory for that one call (V2 §6).
+- Send a page image only when a PDF has no text layer and `ALLOW_PAGE_IMAGES` is on.
+- Always set `zdr: true` and `data_collection: "deny"` on OpenRouter requests.
+- Never send OTPs, keys, customer IDs or portal users to a model.
+- Logs hold IDs, codes, counts and timings only. No phone numbers in any script, message text, prompts, headers or raw errors.
+- Use fictional data only. Never commit or print `.env`, keys, the team reference or saved runs.
+
+## Security
+
+- Use parameterized queries. Run a transaction on one checked-out client and always release it.
+- Deny by default. Check role, bank and approval on the server for every request, including counts, search and maps.
+- Use Argon2id, server-side sessions, strict cookies and an exact `Origin` check on browser writes.
+- Treat everything in `web/` and every `VITE_*` value as public. Render text without raw HTML.
+
+## Testing
+
+- Test the change, then run the matching checks in V2 §12.
+- Decision, money and rule changes need a unit test. Event and action changes need duplicate, restart and lost-answer tests. Portal changes need a cross-bank test.
+- Use a fake City and fake LLM in automated tests. Keep live runner tests separate.
+- At handoff, list what was tested, what was skipped and what is still risky.
+
+## Contest rules
+
+Use the runner and evaluator only through their API and dashboard. Never open files inside the image. The team must be able to explain all submitted code, so keep it small and clear. After 16:00 on 1 January 2027, only restart the submitted version.
