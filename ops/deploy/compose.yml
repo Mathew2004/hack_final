@@ -1,0 +1,28 @@
+services:
+  web:
+    image: golden-hour:${REVISION:?}
+    pull_policy: never
+    user: node
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 100
+    stop_grace_period: 15s
+    env_file:
+      - path: /etc/golden-hour/web.env
+        format: raw
+    ports: ["127.0.0.1:${SLOT:?}:3000"]
+    networks: [db, default]
+    logging:
+      driver: local
+      options: { max-size: 10m, max-file: "3" }
+
+networks:
+  db:
+    external: true
+    name: golden-hour_db
