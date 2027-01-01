@@ -107,9 +107,15 @@ You choose the languages, tools, models and design.
 
 ## 04 How a run works
 
-```
-Byte City                  -- events: messages, results -->   Your backend        <-- your data -->   Your front end
-(Test Runner or Evaluator) <-- API calls: look up, act, close --  (with your own LLM)                    (admin panel, bank portal)
+```mermaid
+flowchart LR
+    city["<b>Byte City</b><br/>(Test Runner or Evaluator)"]
+    backend["<b>Your backend</b><br/>(with your own LLM)"]
+    front["<b>Your front end</b><br/>(admin panel, bank portal)"]
+
+    city -->|"events: messages, results"| backend
+    backend -->|"API calls: look up, act, close"| city
+    backend <-->|"your data"| front
 ```
 
 1. **Start.** You press Start in the Test Runner. On the Evaluator, an organizer does this.
