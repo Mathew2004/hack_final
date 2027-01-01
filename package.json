@@ -19,6 +19,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node server/src/migrate.js",
     "test": "node --test server/test/*.test.js",
+    "test:db": "node server/fake-city/db-tests.js",
+    "fake-city": "node server/fake-city/run.js",
+    "fake-city:test": "node --test server/fake-city/self.test.js",
     "typecheck": "tsc -p jsconfig.json",
     "check": "npm run typecheck && npm test && npm run build"
   },
