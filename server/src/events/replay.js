@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import { CityError } from '../city/client.js';
 import { orm } from '../db/drizzle.js';
 import { events, runs } from '../db/schema.js';
@@ -28,8 +28,12 @@ export function createReplay({ pool, instance, city, saveEvent, log }) {
   }
 
   return async () => {
-    const active = await db.select({ id: runs.id, cityRunId: runs.cityRunId }).from(runs)
-      .where(and(eq(runs.instance, instance), inArray(runs.status, ['JOINING', 'RUNNING'])));
+    // An ended run stays on the list until the events before RUN_ENDED are all here.
+    const incomplete = sql`(select max(n) > count(*) from ${events} where ${events.runId} = ${runs.id} and n > 0)`;
+    const active = await db.select({ id: runs.id, cityRunId: runs.cityRunId }).from(runs).where(and(
+      eq(runs.instance, instance),
+      or(inArray(runs.status, ['JOINING', 'RUNNING']), and(eq(runs.status, 'ENDED'), incomplete)),
+    ));
     await Promise.all(active.map(async (run) => {
       try {
         await replayRun(run);

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  bigint, boolean, customType, index, integer, pgEnum, pgTable, primaryKey, text, timestamp,
+  bigint, boolean, customType, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp,
   unique, uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -18,12 +18,14 @@ export const runs = pgTable('runs', {
   id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
   instance: text('instance').notNull(),
   cityRunId: text('city_run_id').notNull(),
+  // Goes up when the same City run id comes back with new bank tokens (events/store.js).
+  generation: integer('generation').notNull().default(1),
   status: runStatus('status').notNull().default('JOINING'),
   startsAt: time('starts_at'),
   endsAt: time('ends_at'),
   secondsPerMinute: integer('seconds_per_minute'),
   createdAt: time('created_at').notNull().defaultNow(),
-}, (t) => [unique('runs_instance_city_run_id').on(t.instance, t.cityRunId)]);
+}, (t) => [unique('runs_instance_city_run_id').on(t.instance, t.cityRunId, t.generation)]);
 
 const runId = () => bigint('run_id', { mode: 'number' }).notNull().references(() => runs.id);
 
@@ -68,3 +70,12 @@ export const jobs = pgTable('jobs', {
   index('jobs_open').on(t.priority, t.id).where(sql`${t.status} in ('READY', 'RUNNING')`),
   index('jobs_open_serial').on(t.runId, t.serialKey, t.id).where(sql`${t.status} in ('READY', 'RUNNING')`),
 ]);
+
+/** What we asked the City to do. V3 §5 adds the case, amount, key and status before the first send. */
+export const actions = pgTable('actions', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  runId: runId(),
+  type: text('type').notNull(),
+  request: jsonb('request').notNull(),
+  cityActionId: text('city_action_id'),
+}, (t) => [unique('actions_run_id_city_action_id').on(t.runId, t.cityActionId)]);

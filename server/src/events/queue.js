@@ -30,7 +30,7 @@ export function createQueue({ pool, instance }) {
           leased_until = now() + make_interval(secs => ${LEASE_SECONDS})
         where id = (
           select j.id from jobs j join runs on runs.id = j.run_id
-          where runs.instance = ${instance} and j.kind in ${kinds}
+          where runs.instance = ${instance} and runs.status <> 'GONE' and j.kind in ${kinds}
             and ((j.status = 'READY' and j.run_at <= now())
               or (j.status = 'RUNNING' and j.leased_until < now()))
             and not exists (

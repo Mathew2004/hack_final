@@ -5,6 +5,7 @@ import test from 'node:test';
 import { createApp } from '../src/app.js';
 import { CityError } from '../src/city/client.js';
 import { createHandlers } from '../src/events/handlers.js';
+import { open } from '../src/crypto.js';
 import { createQueue } from '../src/events/queue.js';
 import { createReplay } from '../src/events/replay.js';
 import { createEventStore } from '../src/events/store.js';
@@ -87,10 +88,11 @@ test('duplicates, simultaneous copies and conflicts have one effect', { skip }, 
   const results = await Promise.all(Array.from({ length: 8 }, () => saveEvent(joined(1))));
   assert.equal(results.filter((r) => r === 'saved').length, 1);
   assert.equal(results.filter((r) => r === 'duplicate').length, 7);
-  assert.equal(await saveEvent(joined(1, 'NEON')), 'conflict');
+  assert.equal(await saveEvent(event(2, { text: 'first' })), 'saved');
+  assert.equal(await saveEvent(event(2, { text: 'changed' })), 'conflict');
   assert.equal(await count('runs'), 1);
-  assert.equal(await count('events'), 1);
-  assert.equal(await count('jobs'), 1);
+  assert.equal(await count('events'), 2);
+  assert.equal(await count('jobs'), 2);
   assert.equal(await count('events WHERE conflict'), 1);
 });
 
@@ -207,4 +209,62 @@ test('replay starts at the first gap and stops for a run the City forgot', { ski
   assert.equal(await count('events'), 5);
   assert.equal(await count(`runs WHERE status = 'GONE'`), 1);
   assert.match(lines.join(''), /RUN_NOT_FOUND/);
+});
+
+test('a new runner that reuses R-1 and the old CITY_INSTANCE gets its own record', { skip }, async (t) => {
+  const { pool, queue, saveEvent, count } = await setup(t);
+  const tonight = [joined(1), joined(2, 'NEON'), event(3, { id: 'MSG-1' })];
+  for (const e of tonight) await saveEvent(e);
+  const next = [joined(1, 'NEON', { token: 'new-1' }), joined(2, 'BCB', { token: 'new-2' }), joined(3, 'SKY', { token: 'new-3' })];
+  assert.deepEqual(await Promise.all(next.map(saveEvent)), ['saved', 'saved', 'saved']);
+  assert.equal(await saveEvent(event(4, { id: 'MSG-900' })), 'saved');
+  assert.equal(await saveEvent(next[0]), 'duplicate');
+  assert.equal(await count('runs'), 2);
+  assert.equal(await count(`events JOIN runs ON runs.id = run_id WHERE generation = 2`), 4);
+  // The old City is gone, so its unfinished jobs must never reach the new one.
+  assert.equal(await count(`runs WHERE generation = 1 AND status = 'GONE'`), 1);
+  const claimed = [];
+  for (let job = await queue.claim(KINDS); job; job = await queue.claim(KINDS)) claimed.push(job.runId);
+  assert.equal(claimed.length, 4);
+  assert.equal(new Set(claimed).size, 1);
+
+  // A token that arrives after the clock started also means a new run.
+  await pool.query(`UPDATE runs SET status = 'ENDED' WHERE generation = 2`);
+  assert.equal(await saveEvent(joined(9, 'BCB', { token: 'new-4' })), 'saved');
+  assert.equal(await count('runs'), 3);
+});
+
+test('events missed before RUN_ENDED are still fetched, then replay stops', { skip }, async (t) => {
+  const { pool, log, saveEvent, count } = await setup(t);
+  let asked = 0;
+  const city = fakeCity({
+    async readInbox(_run, after) {
+      asked += 1;
+      return [2, 3, 4].filter((n) => n > after).map((n) => event(n, n === 4 ? { kind: 'RUN_ENDED' } : {}));
+    },
+  });
+  await saveEvent(joined(1));
+  await saveEvent(event(4, { kind: 'RUN_ENDED' }));
+  await pool.query(`UPDATE runs SET status = 'ENDED'`);
+  const replay = createReplay({ pool, instance: 'runner-1', city, saveEvent, log });
+  await replay();
+  await replay();
+  assert.equal(await count('events'), 4);
+  assert.equal(asked, 1);
+});
+
+test('only an answer to ONE_TIME_CODE is removed once we know what we asked', { skip }, async (t) => {
+  const { pool, saveEvent } = await setup(t);
+  await saveEvent(joined(1));
+  for (const [action, info] of [['A-1', 'AMOUNT_AND_TIME'], ['A-2', 'ONE_TIME_CODE']]) {
+    await pool.query(`INSERT INTO actions (run_id, type, request, city_action_id)
+      SELECT id, 'ASK_CALLER', $1, $2 FROM runs`, [{ info }, action]);
+  }
+  const answers = [['A-1', '85000', '85000'], ['A-2', 'the code is 004821', '[removed]'], ['A-9', '85000', '[removed]']];
+  for (const [i, [action_id, text]] of answers.entries()) {
+    await saveEvent(event(i + 2, { kind: 'ACTION_RESULT', action_id, result: { status: 'AVAILABLE', text } }));
+  }
+  const { rows } = await pool.query(`SELECT payload FROM events WHERE kind = 'ACTION_RESULT' ORDER BY n`);
+  const kept = rows.map((row) => /** @type {any} */ (open(dataKey, row.payload)).result.text);
+  assert.deepEqual(kept, answers.map(([, , expected]) => expected));
 });

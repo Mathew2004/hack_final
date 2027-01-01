@@ -1,8 +1,8 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { withoutSecrets } from '../city/events.js';
 import { fingerprint, seal } from '../crypto.js';
 import { inTransaction } from '../db/drizzle.js';
-import { events, jobs, runs } from '../db/schema.js';
+import { actions, events, jobs, runs } from '../db/schema.js';
 
 /** Lower runs first (V3 §4). */
 const PRIORITY = /** @type {Record<string, number>} */ ({
@@ -30,25 +30,34 @@ export function createEventStore({ pool, instance, dataKey }) {
    * @returns {Promise<'saved' | 'duplicate' | 'conflict'>}
    */
   return (received) => inTransaction(pool, async (tx) => {
-    const event = withoutSecrets(received);
-    const print = fingerprint(dataKey, event);
-    const runId = await internalRun(tx, instance, event.run_id);
+    const print = fingerprint(dataKey, received);
+    let run = await latestRun(tx, instance, received.run_id) ?? await addRun(tx, instance, received.run_id, 1);
+    let first = await savedEvent(tx, run.id, received.n);
+    if (first?.fingerprint === print) return 'duplicate';
 
-    const [saved] = await tx.insert(events).values({
-      runId, n: event.n, kind: event.kind, cityAt: new Date(event.at),
+    // A bank offers its token once, before the clock starts. A new token for a run that we
+    // already know means that another runner counts from R-1 again, so start a new record.
+    if (received.kind === 'BANK_JOINED' && (first || run.status !== 'JOINING')) {
+      run = await addRun(tx, instance, received.run_id, run.generation + 1);
+      first = undefined;
+    }
+
+    const event = withoutSecrets(received, await askedFor(tx, run.id, received));
+    const [saved] = first ? [] : await tx.insert(events).values({
+      runId: run.id, n: event.n, kind: event.kind, cityAt: new Date(event.at),
       payload: seal(dataKey, event), fingerprint: print,
     }).onConflictDoNothing({ target: [events.runId, events.n] }).returning({ id: events.id });
 
     if (!saved) {
-      const same = and(eq(events.runId, runId), eq(events.n, event.n));
-      const [first] = await tx.select({ fingerprint: events.fingerprint }).from(events).where(same);
-      if (first.fingerprint === print) return 'duplicate';
-      await tx.update(events).set({ conflict: true }).where(same);
+      // Saved before, or by another request a moment ago.
+      first ??= await savedEvent(tx, run.id, event.n);
+      if (first?.fingerprint === print) return 'duplicate';
+      await tx.update(events).set({ conflict: true }).where(and(eq(events.runId, run.id), eq(events.n, event.n)));
       return 'conflict';
     }
 
     await tx.insert(jobs).values({
-      runId, eventId: saved.id, kind: event.kind,
+      runId: run.id, eventId: saved.id, kind: event.kind,
       serialKey: serialKey(event), priority: PRIORITY[event.kind] ?? 90,
     });
     await tx.execute(sql`select pg_notify('jobs', '')`);
@@ -58,11 +67,45 @@ export function createEventStore({ pool, instance, dataKey }) {
 /** @typedef {ReturnType<typeof createEventStore>} SaveEvent */
 
 /** @param {import('../db/drizzle.js').Db} tx @param {string} instance @param {string} cityRunId */
-async function internalRun(tx, instance, cityRunId) {
-  const find = () => tx.select({ id: runs.id }).from(runs)
-    .where(and(eq(runs.instance, instance), eq(runs.cityRunId, cityRunId)));
-  const [known] = await find();
-  if (known) return known.id;
-  await tx.insert(runs).values({ instance, cityRunId }).onConflictDoNothing();
-  return (await find())[0].id;
+async function latestRun(tx, instance, cityRunId) {
+  const [run] = await tx.select({ id: runs.id, status: runs.status, generation: runs.generation }).from(runs)
+    .where(and(eq(runs.instance, instance), eq(runs.cityRunId, cityRunId)))
+    .orderBy(desc(runs.generation)).limit(1);
+  return run;
+}
+
+/** @param {import('../db/drizzle.js').Db} tx @param {string} instance @param {string} cityRunId @param {number} generation */
+async function addRun(tx, instance, cityRunId, generation) {
+  // Simultaneous first events agree on one row.
+  await tx.insert(runs).values({ instance, cityRunId, generation }).onConflictDoNothing();
+  // The City that knew the older run is gone. Never send its work to the new one.
+  await tx.update(runs).set({ status: 'GONE' }).where(and(
+    eq(runs.instance, instance), eq(runs.cityRunId, cityRunId), lt(runs.generation, generation),
+    inArray(runs.status, ['JOINING', 'RUNNING']),
+  ));
+  const run = await latestRun(tx, instance, cityRunId);
+  if (!run) throw new Error('RUN_NOT_SAVED');
+  return run;
+}
+
+/**
+ * @param {import('../db/drizzle.js').Db} tx @param {number} runId @param {number} n
+ * @returns {Promise<{ fingerprint: string } | undefined>}
+ */
+async function savedEvent(tx, runId, n) {
+  const [event] = await tx.select({ fingerprint: events.fingerprint }).from(events)
+    .where(and(eq(events.runId, runId), eq(events.n, n)));
+  return event;
+}
+
+/**
+ * What an answer responds to. The event does not say it, but our own action does.
+ * @param {import('../db/drizzle.js').Db} tx @param {number} runId
+ * @param {import('../city/events.js').CityEvent} event
+ */
+async function askedFor(tx, runId, event) {
+  if (event.kind !== 'ACTION_RESULT' || typeof event.action_id !== 'string') return undefined;
+  const [action] = await tx.select({ request: actions.request }).from(actions)
+    .where(and(eq(actions.runId, runId), eq(actions.cityActionId, event.action_id)));
+  return action && String(/** @type {{ info?: string }} */ (action.request).info ?? 'NOTHING');
 }
