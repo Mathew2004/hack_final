@@ -6,3 +6,9 @@
 node_modules/
 dist/
 ops/postgres/tls/
+coverage/
+*.log
+*.tsbuildinfo
+.DS_Store
+*.dump
+*.key

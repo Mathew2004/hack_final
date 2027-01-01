@@ -1,0 +1,78 @@
+import express from 'express';
+import helmet from 'helmet';
+import { join } from 'node:path';
+import { accessLog } from './http/access.js';
+import { handleError, sendError } from './http/errors.js';
+
+/**
+ * No environment, database or listen side effects at import time.
+ * @param {{
+ *   log: import('./log.js').Log,
+ *   checkReady: () => Promise<void>,
+ *   production?: boolean,
+ *   staticDir?: string
+ * }} options
+ */
+export function createApp({ log, checkReady, production = false, staticDir }) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.disable('etag');
+  app.enable('case sensitive routing');
+  app.enable('strict routing');
+  app.use(accessLog(log));
+  app.use(helmet({
+    strictTransportSecurity: production,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        formAction: ["'self'"],
+        upgradeInsecureRequests: production ? [] : null,
+      },
+    },
+  }));
+  app.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  app.get('/health/live', (_req, res) => {
+    res.locals.route = 'live';
+    res.json({ status: 'ok' });
+  });
+
+  app.get('/health/ready', async (_req, res) => {
+    res.locals.route = 'ready';
+    try {
+      await checkReady();
+      res.json({ status: 'ready' });
+    } catch {
+      sendError(res, 'SERVICE_UNAVAILABLE');
+    }
+  });
+
+  // Replace only after authenticated, durable ingestion is implemented.
+  app.post('/events', (_req, res) => {
+    res.locals.route = 'events';
+    sendError(res, 'INGRESS_DISABLED');
+  });
+
+  // Mount protected portal routes here, before public assets.
+  if (staticDir) {
+    app.use('/assets', (_req, res, next) => {
+      res.locals.route = 'asset';
+      next();
+    }, express.static(join(staticDir, 'assets'), { index: false, redirect: false }));
+    app.get('/', (_req, res) => {
+      res.locals.route = 'index';
+      res.sendFile(join(staticDir, 'index.html'));
+    });
+  }
+
+  app.use((_req, res) => sendError(res, 'NOT_FOUND'));
+  app.use(handleError);
+  return app;
+}

@@ -1,0 +1,81 @@
+import { existsSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createApp } from './app.js';
+import { readConfig } from './config.js';
+import { createPool, ping } from './db/pool.js';
+import { createLogger } from './log.js';
+
+const log = createLogger('web');
+
+// An unexpected runtime failure leaves process state uncertain. Let the supervisor restart.
+process.once('uncaughtException', () => {
+  log({ event: 'fatal' });
+  process.exit(1);
+});
+
+function start() {
+  const config = readConfig();
+  const dist = fileURLToPath(new URL('../../web/dist/', import.meta.url));
+  const built = existsSync(join(dist, 'index.html'));
+  if (config.production && !built) throw new Error('BUILD_REQUIRED');
+
+  const pool = config.databaseUrl ? createPool(config.databaseUrl, log) : null;
+  let stopping = false;
+  const app = createApp({
+    log,
+    production: config.production,
+    staticDir: built ? dist : undefined,
+    async checkReady() {
+      if (stopping || !pool) throw new Error('NOT_READY');
+      await ping(pool);
+    },
+  });
+  const server = createServer({
+    headersTimeout: 10000,
+    requestTimeout: 15000,
+    keepAliveTimeout: 5000,
+    maxHeaderSize: 16384,
+  }, app);
+  server.setTimeout(30000);
+
+  function shutdown() {
+    if (stopping) return;
+    stopping = true;
+    log({ event: 'stopping' });
+    const deadline = setTimeout(() => {
+      log({ event: 'shutdown_failed' });
+      process.exit(1);
+    }, 10000);
+    deadline.unref();
+    server.close(async (error) => {
+      try {
+        await pool?.end();
+        if (error) throw error;
+        log({ event: 'stopped' });
+      } catch {
+        log({ event: 'shutdown_failed' });
+        process.exitCode = 1;
+      } finally {
+        clearTimeout(deadline);
+      }
+    });
+  }
+
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+  server.on('error', () => {
+    log({ event: 'startup_failed' });
+    process.exitCode = 1;
+    shutdown();
+  });
+  server.listen(config.port, config.host, () => log({ event: 'listening' }));
+}
+
+try {
+  start();
+} catch {
+  log({ event: 'startup_failed' });
+  process.exitCode = 1;
+}
