@@ -9,8 +9,27 @@ const settings = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
 });
 
+const citySettings = z.object({
+  CITY_URL: z.url({ protocol: /^https?$/ }).transform((url) => url.replace(/\/+$/, '')),
+  CITY_KEY: z.string().min(1),
+  // Change this whenever a new runner container or the Evaluator takes over (V3 §3).
+  CITY_INSTANCE: z.string().regex(/^[a-z0-9-]{1,40}$/),
+  DATA_KEY: z.base64().transform((key) => Buffer.from(key, 'base64')).refine((key) => key.length === 32),
+});
+
 /** Only entry points read the local file. Never export the full environment. */
-export function readConfig() {
+export const readConfig = () => parseConfig(readEnv());
+
+/** The owner role. Only the migration command may ask for it. */
+export function readMigrationUrl() {
+  const url = readEnv().MIGRATION_DATABASE_URL;
+  if (!url) throw new Error('MIGRATION_DATABASE_REQUIRED');
+  return url;
+}
+
+/** @returns {NodeJS.ProcessEnv} */
+function readEnv() {
+  /** @type {NodeJS.ProcessEnv} */
   let local = {};
   if (process.env.NODE_ENV !== 'production') {
     try {
@@ -19,7 +38,7 @@ export function readConfig() {
       if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error;
     }
   }
-  return parseConfig({ ...local, ...process.env });
+  return { ...local, ...process.env };
 }
 
 /** @param {NodeJS.ProcessEnv} env */
@@ -29,10 +48,22 @@ export function parseConfig(env) {
   const { NODE_ENV, HOST, PORT, DATABASE_URL } = parsed.data;
   if (NODE_ENV === 'production' && !DATABASE_URL) throw new Error('DATABASE_REQUIRED');
 
+  // All four, or none while the service is not connected to a City yet.
+  const names = /** @type {const} */ (['CITY_URL', 'CITY_KEY', 'CITY_INSTANCE', 'DATA_KEY']);
+  const city = names.some((name) => env[name]) ? citySettings.safeParse(env) : null;
+  if (city && !city.success) throw new Error('INVALID_CITY_CONFIG');
+  if (NODE_ENV === 'production' && !city) throw new Error('CITY_REQUIRED');
+
   return Object.freeze({
     production: NODE_ENV === 'production',
     host: HOST,
     port: PORT,
     databaseUrl: DATABASE_URL,
+    city: city?.data && {
+      url: city.data.CITY_URL,
+      key: city.data.CITY_KEY,
+      instance: city.data.CITY_INSTANCE,
+      dataKey: city.data.DATA_KEY,
+    },
   });
 }

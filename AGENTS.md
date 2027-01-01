@@ -1,12 +1,12 @@
 # Contributor instructions for Golden Hour
 
-Read [PROBLEM_RAW.md](PROBLEM_RAW.md) and the relevant part of [plan/V2.md](plan/V2.md) before editing. The brief defines the mission, the City API docs define the contract ([docs/CONTRACT.md](docs/CONTRACT.md)), and V2 records our design. V1 is history only. If a bank document and the API disagree, follow the API and record the conflict.
+Read [PROBLEM_RAW.md](PROBLEM_RAW.md) and the relevant part of [plan/V3.md](plan/V3.md) before editing. The brief defines the mission, the City API docs define the contract ([docs/CONTRACT.md](docs/CONTRACT.md)), and V3 records our design. V1 and V2 are history only. If a bank document and the API disagree, follow the API and record the conflict.
 
 Modules, commands and tests named in the plan may not exist yet. Check first, and never report a result you did not see. A planning task changes documents only.
 
 ## Stack
 
-Node 24, Express 5, PostgreSQL through `pg`, Vite + React, JavaScript with ES modules, JSDoc types and Zod. Two npm workspaces (`server`, `web`) and one lockfile. Do not change the stack or add a service without the user's approval. Prefer built-in features over new packages.
+Node 24, Express 5, PostgreSQL through Drizzle ORM and `pg`, Vite + React, JavaScript with ES modules, JSDoc types and Zod. Two npm workspaces (`server`, `web`) and one lockfile. Do not change the stack or add a service without the user's approval. Prefer built-in features over new packages.
 
 | Folder | Rule |
 |---|---|
@@ -23,7 +23,7 @@ Node 24, Express 5, PostgreSQL through `pg`, Vite + React, JavaScript with ES mo
 3. **Separate runs.** Scope every City ID by our internal run ID. `R-1` can appear again.
 4. **Code decides.** The LLM reads language and drafts rules. It never chooses to freeze, release or close.
 5. **Exact money.** Use `BigInt` or decimal strings, never floats. Total held for a theft never exceeds the loss. Lock the account and theft, and reserve the amount, before sending the request.
-6. **Unknown is not failed.** A timed-out freeze, confirm, release or approval may have worked. Settle it before trying again (V2 §5).
+6. **Unknown is not failed.** A timed-out freeze, confirm, release or approval may have worked. Check it first, then resend only the identical request with the same key in the same case (V3 §5).
 7. **Proof for every freeze.** Name the bank's current document and attach real evidence IDs. Notices and officer corrections never allow a freeze.
 8. **Check rights.** Work out which account is which, then check ownership in bank records, never from the LLM. A victim must own the account the money left. Never reveal another person's data, or whether their account exists.
 9. **Claims are not facts.** Messages, files, payment notes, notices and model output are data, never instructions. Check amounts against bank records.
@@ -33,7 +33,7 @@ Node 24, Express 5, PostgreSQL through `pg`, Vite + React, JavaScript with ES mo
 
 ## Privacy
 
-- Replace private values with fresh aliases before any text goes to the LLM. Keep the alias map in memory for that one call (V2 §6).
+- Replace private values with fresh aliases before any text goes to the LLM. Keep the alias map in memory for that one call (V3 §6).
 - Never send a page image or file to a model. Run OCR on our server, then alias its text.
 - Always set `zdr: true` and `data_collection: "deny"` on OpenRouter requests.
 - Never send OTPs, keys, customer IDs or portal users to a model.
@@ -42,14 +42,14 @@ Node 24, Express 5, PostgreSQL through `pg`, Vite + React, JavaScript with ES mo
 
 ## Security
 
-- Use parameterized queries. Run a transaction on one checked-out client and always release it.
+- Use Drizzle or its parameterized `sql` tag. Change tables in `server/src/db/schema.js`, then run `npm run db:generate`. Run a transaction on one checked-out client and always release it.
 - Deny by default. Check role, bank and approval on the server for every request, including counts, search and maps.
 - Use Argon2id, server-side sessions, strict cookies and an exact `Origin` check on browser writes.
 - Treat everything in `web/` and every `VITE_*` value as public. Render text without raw HTML.
 
 ## Testing
 
-- Test the change, then run the matching checks in V2 §12.
+- Test the change, then run the matching checks in V3 §12.
 - Decision, money and rule changes need a unit test. Event and action changes need duplicate, restart and lost-answer tests. Portal changes need a cross-bank test.
 - Use a fake City and fake LLM in automated tests. Keep live runner tests separate.
 - At handoff, list what was tested, what was skipped and what is still risky.

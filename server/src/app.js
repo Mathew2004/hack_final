@@ -2,6 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { join } from 'node:path';
 import { accessLog } from './http/access.js';
+import { eventIngress } from './events/ingress.js';
 import { handleError, sendError } from './http/errors.js';
 
 /**
@@ -9,11 +10,12 @@ import { handleError, sendError } from './http/errors.js';
  * @param {{
  *   log: import('./log.js').Log,
  *   checkReady: () => Promise<void>,
+ *   ingress?: { cityKey: string, saveEvent: import('./events/store.js').SaveEvent },
  *   production?: boolean,
  *   staticDir?: string
  * }} options
  */
-export function createApp({ log, checkReady, production = false, staticDir }) {
+export function createApp({ log, checkReady, ingress, production = false, staticDir }) {
   const app = express();
   app.disable('x-powered-by');
   app.disable('etag');
@@ -54,11 +56,14 @@ export function createApp({ log, checkReady, production = false, staticDir }) {
     }
   });
 
-  // Replace only after authenticated, durable ingestion is implemented.
-  app.post('/events', (_req, res) => {
-    res.locals.route = 'events';
-    sendError(res, 'INGRESS_DISABLED');
-  });
+  if (ingress) app.post('/events', eventIngress({ ...ingress, log }));
+  else {
+    // Never acknowledge an event we cannot store.
+    app.post('/events', (_req, res) => {
+      res.locals.route = 'events';
+      sendError(res, 'INGRESS_DISABLED');
+    });
+  }
 
   // Mount protected portal routes here, before public assets.
   if (staticDir) {

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { readConfig } from './config.js';
 import { createPool, ping } from './db/pool.js';
+import { createEventStore } from './events/store.js';
 import { createLogger } from './log.js';
 
 const log = createLogger('web');
@@ -26,6 +27,9 @@ function start() {
   const app = createApp({
     log,
     production: config.production,
+    ingress: pool && config.city
+      ? { cityKey: config.city.key, saveEvent: createEventStore({ pool, ...config.city }) }
+      : undefined,
     staticDir: built ? dist : undefined,
     async checkReady() {
       if (stopping || !pool) throw new Error('NOT_READY');
