@@ -9,6 +9,7 @@ import { createEventStore } from './events/store.js';
 import { createLogger } from './log.js';
 import { createAuth } from './portal/auth.js';
 import { createQueries } from './portal/queries.js';
+import { createReports } from './portal/reports.js';
 
 const log = createLogger('web');
 
@@ -27,6 +28,8 @@ function start() {
   const pool = config.databaseUrl ? createPool(config.databaseUrl, log, { allowLocal: !config.production }) : null;
   const auth = pool && createAuth({ pool });
   const queries = pool && createQueries({ pool, dataKey: config.city?.dataKey });
+  // Client texts are stored encrypted, so there are no reports without the key.
+  const reports = pool && config.city ? createReports({ pool, dataKey: config.city.dataKey }) : undefined;
   let stopping = false;
   const app = createApp({
     log,
@@ -34,7 +37,7 @@ function start() {
     ingress: pool && config.city
       ? { cityKey: config.city.key, saveEvent: createEventStore({ pool, ...config.city }) }
       : undefined,
-    portal: auth && queries ? { auth, queries, origin: config.publicOrigin } : undefined,
+    portal: auth && queries ? { auth, queries, reports, origin: config.publicOrigin } : undefined,
     staticDir: built ? dist : undefined,
     async checkReady() {
       if (stopping || !pool) throw new Error('NOT_READY');

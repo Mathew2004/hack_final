@@ -13,7 +13,7 @@
 3. `SEND_CODE`. No document asks for it from a caller who is logged in and owns the account.
 4. Questions are answered from notices and short documents by matching words, so a Banglish question may miss an English document.
 
-**Before a release:** apply migrations `0001` to `0004` with the owner role, set the worker and admin settings in [the deployment notes](../ops/deploy/README.md), and change `CITY_INSTANCE` whenever the City server changes.
+**Before a release:** apply migrations `0001` to `0005` with the owner role, set the worker and admin settings in [the deployment notes](../ops/deploy/README.md), and change `CITY_INSTANCE` whenever the City server changes.
 
 **When you add a job kind,** put its handler in `work/handlers.js`. It must be safe to run twice. The worker renews the lease while a job runs. Never retry a transaction that does network work.
 

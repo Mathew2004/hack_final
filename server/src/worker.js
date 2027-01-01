@@ -9,6 +9,7 @@ import { createReplay } from './events/replay.js';
 import { createEventStore } from './events/store.js';
 import { startWorker } from './events/worker.js';
 import { createLogger } from './log.js';
+import { createClientDesk } from './work/clients.js';
 import { createClockSync } from './work/clock.js';
 import { createCaseHandlers } from './work/handlers.js';
 import { importLibrary } from './work/documents.js';
@@ -43,6 +44,8 @@ async function start() {
     handlers: { ...createHandlers({ pool, city, dataKey }), ...createCaseHandlers({ pool, city, dataKey, log, askModel }) },
   });
 
+  const clients = createClientDesk({ pool, dataKey, askModel, log });
+
   // LISTEN needs its own connection. If it drops, exit and let the supervisor restart us.
   const listener = new Client(connectionOptions(databaseUrl, { allowLocal: !production }));
   listener.on('error', () => {
@@ -73,7 +76,7 @@ async function start() {
       log({ event: 'shutdown_failed' });
       process.exit(1);
     }, STOP_MS).unref();
-    await worker.stop();
+    await Promise.all([worker.stop(), clients.stop()]);
     listener.removeAllListeners('error');
     await Promise.allSettled([listener.end(), pool.end()]);
     log({ event: 'stopped' });
