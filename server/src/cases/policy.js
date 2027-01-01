@@ -33,11 +33,6 @@ export const POLICY = Object.freeze({
   /** Earlier dealings count only when they are older than this. The crew can send a test payment. */
   dealingsAgeHours: 24,
   /**
-   * May we freeze on a report from someone who does not own the account? CN-02 §2.2 lets anyone report.
-   * Our own rule 8 in AGENTS.md says no, so this stays off until the team decides.
-   */
-  acceptReportsFromOthers: false,
-  /**
    * A mule also buys groceries. A small payment that clean money could have covered is not worth locking
    * a shop's account for. In taka.
    */

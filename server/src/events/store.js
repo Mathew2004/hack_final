@@ -60,7 +60,8 @@ export function createEventStore({ pool, instance, dataKey }) {
 
     await tx.insert(jobs).values({
       runId: run.id, eventId: saved.id, kind: event.kind,
-      serialKey: serialKey(event), priority: PRIORITY[event.kind] ?? 90,
+      serialKey: serialKey(event), // A kind such as `constructor` must not find JavaScript's own names.
+      priority: Object.hasOwn(PRIORITY, event.kind) ? PRIORITY[event.kind] : 90,
     });
     await tx.execute(sql`select pg_notify('jobs', '')`);
     return 'saved';

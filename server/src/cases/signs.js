@@ -5,7 +5,7 @@ import { POLICY } from './policy.js';
  * Facts for and against an account, from bank records only (V3 §7D).
  * Receiving traced money is never a sign. Missing records are unknown and count for neither side.
  *
- * @typedef {'MOVEMENT' | 'ACCOUNT' | 'SENDERS' | 'SIM' | 'BURST' | 'OTHER_REPORTS' | 'ROUTE' | 'DIRECT' | 'VICTIM_SIDE' | 'POLICE_REPORT'} Group
+ * @typedef {'MOVEMENT' | 'ACCOUNT' | 'SENDERS' | 'BURST' | 'OTHER_REPORTS' | 'ROUTE' | 'DIRECT' | 'VICTIM_SIDE' | 'POLICE_REPORT'} Group
  * @typedef {{ group: Group, about: 'ACCOUNT' | 'THEFT', fact: string, ageOnly?: boolean }} Sign
  *   `ageOnly`: the account is new and does nothing else unusual, which is true of every honest beginner
  * @typedef {{ strong: boolean, fact: string, dealings?: boolean }} Innocent `dealings`: the victim paid this account before
@@ -50,6 +50,9 @@ function passedOnEarlier(id, tonight, known, traced) {
   });
   return passed.length >= POLICY.passedOnBefore;
 }
+
+/** @param {Account} account @param {number} now */
+const recentSim = ({ simChanged }, now) => simChanged !== null && simChanged <= now && now - simChanged <= POLICY.simChangeDays * DAY;
 
 /** The City's calendar month at UTC+6, as 2027-01. @param {number} at */
 const monthOf = (at) => new Date(at + 6 * 3600 * 1000).toISOString().slice(0, 7);
@@ -129,10 +132,8 @@ export function accountFindings(input) {
   // chance, but a private account that is paid together with a proven mule is not there by chance.
   if (input.burstWithMule && !business) sign('BURST', 'Paid in the same minutes as an account that passed stolen money on, from the same victim');
 
-  // A sold account keeps its long, clean history (BC-C08). A new SIM alone means nothing (CN-02 §4),
-  // so it counts only beside another sign.
-  const simAge = account.simChanged === null ? null : (now - account.simChanged) / DAY;
-  if (simAge !== null && simAge >= 0 && simAge <= POLICY.simChangeDays && found.signs.length) sign('SIM', 'Its SIM was changed a few days ago');
+  // People lose phones every day, so a new SIM is written down and never counted (CN-02 §4).
+  if (recentSim(account, now)) found.unknown.push('The SIM of this account was changed a few days ago, which alone means nothing');
 
   const steady = ageDays >= POLICY.steadyAgeDays && months.length >= POLICY.steadyMonths && !sudden
     && months.every((m) => m.count >= POLICY.steadyMonthlyCount);
@@ -178,13 +179,11 @@ export function theftFindings({ victim, victimHistory, stolen, senderForwards, p
   if (senderForwards) sign('ROUTE', 'The account that sent the money here passed it on within minutes');
   if (policeReport) sign('POLICE_REPORT', 'A readable police report matches the debit');
 
-  const age = victim?.simChanged ? stolen.at - victim.simChanged : null;
   const earlier = victimHistory.filter((t) => t.ref !== stolen.ref && t.from === victim?.id
     && t.at < now - DAY);
   const largest = earlier.reduce((max, t) => (t.amount > max ? t.amount : max), 0n);
-  if (age !== null && age >= 0 && age <= POLICY.simChangeDays * DAY) {
-    sign('VICTIM_SIDE', 'The victim\'s SIM was changed shortly before');
-  } else if (earlier.length >= POLICY.unusualMinPayments && stolen.amount >= largest * POLICY.unusualMultiple) {
+  if (victim && recentSim(victim, now)) found.unknown.push('The victim\'s SIM was changed a few days ago, which alone means nothing');
+  if (earlier.length >= POLICY.unusualMinPayments && stolen.amount >= largest * POLICY.unusualMultiple) {
     sign('VICTIM_SIDE', 'Far above the victim\'s usual payments');
   } else if (burst) {
     sign('VICTIM_SIDE', 'The victim\'s account was emptied in several quick payments to different people');

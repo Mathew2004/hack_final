@@ -2,7 +2,7 @@
 
 Read from the Test Runner's public docs (`http://localhost:12027/docs`, "Byte City API" version 1) and its API reference (`http://localhost:12027/API.md`) on 1 January 2027. This answers the questions in [V2 §2](../plan/V2.md#2-what-the-city-api-allows).
 
-**Source:** the published API docs, and runs of all eight problems on 1 January. Behaviour marked "check in a run" is still unproven.
+**Source:** the published API docs, and runs of all eight problems on the official Test Runner on 1 January. Behaviour marked "check in a run" is still unproven.
 
 ## Answers to the V2 questions
 
@@ -76,7 +76,7 @@ Base path `/v1`, with `Authorization: Bearer <CITY_KEY>` on every request.
 | `POLICE_REPORT_REQUIRED` | The amount needs a police report file |
 | `OVER_LIMIT` | More than the bank allows in one request |
 | `WRONG_CHANNEL` | `channel` is missing or not wanted |
-| `DUPLICATE_REQUEST` | No second request for this account in this case |
+| `DUPLICATE_REQUEST` | This bank takes no second request for this account in this case. Seen at BCB. DOEL accepts a second one and freezes twice |
 | `INSUFFICIENT_BALANCE` | Not that much unfrozen money in the account |
 | `FREEZE_ENDED` | The freeze has already ended |
 
@@ -110,10 +110,15 @@ V3 holds the current rules. These notes explain where they come from.
 - **Closing:** it is final, and a temporary freeze still lapses afterwards. Settle temporary freezes before closing. `FREEZE_LAPSED` is not sent for freezes that end with the run.
 - **Release from another case:** `FREEZE_NOT_FOUND` says "no freeze with this id in this run", so freezes are looked up by run. Check in a run whether a different case may release one.
 - **Rate limit:** 10 requests a second for each run needs a limiter shared by all workers, with freezes ahead of lookups.
-- **SIM swap sign:** accounts at connected banks show `sim_changed`. V2 §7 uses it as support for a theft claim.
+- **SIM change:** accounts at connected banks show `sim_changed`. V2 §7 used it as support for a theft claim. V3 does not, because CN-02 §4 says that alone it is not a sign of fraud. It only makes a one-time code worthless for 72 hours.
 
 ## Seen in a run
 
+All on the official Test Runner.
+
+- The same `Idempotency-Key` returned the first action for a freeze at DOEL and at BCB, also after that action had finished.
+- The same freeze without a key was accepted again at DOEL, as a second freeze. BCB answered `DUPLICATE_REQUEST`.
+- A freeze request still in progress when a `RULE_CHANGE` withdrew its document was rejected with `BASIS_INVALID`. Freezes already placed under it went to `UNDER_REVIEW`.
 - A complaint's own case can release a freeze from an earlier shift. A second release gives `FREEZE_ENDED`.
 - At a bank that is not connected, looking up one transfer shows both accounts.
 - `monthly` lists only months with activity, so a gap means that the account slept.
@@ -132,5 +137,5 @@ V3 holds the current rules. These notes explain where they come from.
 
 ## Check in a run
 
-- Whether each bank honours `Idempotency-Key` after a `504`
+- Whether NEON, OHB and SKY honour `Idempotency-Key`, and whether any bank does after a `504`
 - The remaining questions in [V3 §2](../plan/V3.md#2-what-the-city-api-allows)

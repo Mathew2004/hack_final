@@ -12,3 +12,6 @@ coverage/
 .DS_Store
 *.dump
 *.key
+
+# Real bank documents and the local runner key, fetched for the fake City
+server/fake-city/.library/

@@ -14,6 +14,8 @@ import { buildPicture, LIVE } from './picture.js';
 
 const MINUTE = 60000;
 const MAX_TRIES = 3;
+/** Separate requests for one account in one look. */
+const MAX_PARTS = 8;
 /** A new request with the same facts would be refused again. */
 const FINAL_REASONS = ['DUPLICATE_REQUEST', 'BASIS_INVALID', 'OVER_LIMIT', 'POLICE_REPORT_REQUIRED', 'EVIDENCE_MISSING'];
 
@@ -192,7 +194,7 @@ export async function lookAtTheft(deps, ctx) {
     // A temporary freeze may need more proof to keep. Ask for it while the freeze starts.
     if (preview.rule.minutes !== null) await request(id, bank, preview.amount, keepProof(bank, preview.amount, available), available);
 
-    const planned = await deps.actions.planFreeze({
+    const plan = () => deps.actions.planFreeze({
       theCase, clock, account: id, bank, balance: judged.view.account?.balance ?? null, ruleVersion: ctx.ruleVersion(bank),
       earlierFreezes: judged.view.freezes.filter((f) => f.status !== 'LAPSED' && f.status !== 'RELEASED'),
       parts: [...judged.shares].map(([theftId, share]) => ({ theftId, safe: share.safe, totals: /** @type {any} */ (picture.ledger.totals.get(theftId)) })),
@@ -202,6 +204,9 @@ export async function lookAtTheft(deps, ctx) {
       },
       reason, doubts: doubtsOf(judged),
     });
+    const planned = await plan();
+    // "For more, send separate requests" (DW-C11): each part has its own key and its own reservation.
+    if (planned && preview.rule.repeat === 'ADDS') for (let parts = 1; parts < MAX_PARTS && await plan(); parts += 1);
     return planned ? 'WAITING' : null;
   }
 
