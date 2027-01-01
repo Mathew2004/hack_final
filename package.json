@@ -16,8 +16,6 @@
     "build": "npm run build --workspace web",
     "worker": "node server/src/worker.js",
     "worker:check": "node server/src/worker.js --check",
-    "dev:local": "node --env-file=.env.dev server/src/web.js",
-    "worker:local": "node --env-file=.env.dev server/src/worker.js",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node server/src/migrate.js",
     "test": "node --test server/test/*.test.js",
