@@ -26,7 +26,7 @@ test('check 5d: every combination of signs fits exactly one row', () => {
   /** @type {Record<string, number>} */
   const seen = {};
   for (let own = 0; own <= 5; own += 1) for (let about = 0; about <= 3; about += 1) for (const innocent of ['none', 'weak', 'strong']) {
-    const groups = /** @type {const} */ (['MOVEMENT', 'ACCOUNT', 'SENDERS', 'SIM', 'OTHER_REPORTS']);
+    const groups = /** @type {const} */ (['MOVEMENT', 'ACCOUNT', 'SENDERS', 'BURST', 'OTHER_REPORTS']);
     const theft = /** @type {const} */ (['ROUTE', 'VICTIM_SIDE', 'POLICE_REPORT']);
     const { verdict } = decideFreeze({
       signs: [
@@ -51,7 +51,8 @@ test('a group counts once, and facts about the theft alone never freeze', () => 
     victim: account({ id: 'BC-1', simChanged: NOW - 2 * DAY }), victimHistory: [], now: NOW,
     stolen: { ref: 'TX-1', at: NOW - 20 * MINUTE, amount: 50000n, to: 'NB-1' }, senderForwards: false, policeReport: true,
   });
-  assert.equal(theft.signs.length, 2);
+  assert.deepEqual(theft.signs.map(s => s.group), ['POLICE_REPORT']);
+  assert.ok(theft.unknown.some(fact => fact.includes('SIM')));
   assert.equal(decideFreeze(theft).verdict, 'NONE');
 });
 
@@ -64,7 +65,7 @@ test('a new shop that a mule buys from is never frozen for good, whatever happen
     victim: account({ id: 'BC-1', simChanged: NOW - 2 * DAY }), victimHistory: [], now: NOW, senderForwards: true, policeReport: true,
     stolen: { ref: 'TX-1', at: NOW - 20 * MINUTE, amount: 50000n, to: 'NB-7' },
   });
-  assert.equal(theft.signs.length, 3);
+  assert.deepEqual(theft.signs.map(s => s.group), ['ROUTE', 'POLICE_REPORT']);
   assert.equal(decideFreeze({ signs: [...shop.signs, ...theft.signs], innocent: [], unknown: [] }).verdict, 'HOLD');
 });
 
@@ -100,12 +101,13 @@ test('an account that slept for months and then got a large payment', () => {
   assert.equal(inspect({ account: account({ monthly: awake }) }).signs.length, 0);
 });
 
-test('a new SIM counts only beside another sign, as in the sold account of BC-C08', () => {
+test('a new SIM is recorded but never supplies a second sign', () => {
   const simChanged = NOW - DAY;
   assert.equal(inspect({ account: account({ simChanged }) }).signs.length, 0);
   const sold = inspect({ account: account({ type: 'SALARY', simChanged, monthly: ['2026-09', '2026-10', '2026-11', '2026-12'].map((month) => ({ month, in: 12000, out: 11000, count: 8 })) }) });
-  assert.deepEqual(sold.signs.map((s) => s.group), ['ACCOUNT', 'SIM']);
-  assert.equal(decideFreeze(sold).verdict, 'FREEZE');
+  assert.deepEqual(sold.signs.map((s) => s.group), ['ACCOUNT']);
+  assert.ok(sold.unknown.some(fact => fact.includes('SIM')));
+  assert.equal(decideFreeze(sold).verdict, 'HOLD');
   // A sudden change also takes away the credit for a steady history.
   assert.deepEqual(sold.innocent, []);
   assert.equal(decideFreeze({ ...sold, signs: sold.signs.slice(0, 1) }).verdict, 'HOLD');

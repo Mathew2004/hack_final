@@ -40,7 +40,7 @@ export async function identify({ pool, lookups, actions, dataKey }, ctx) {
   for (const ref of refs) {
     const found = await lookups.transfer(clock, ref);
     if (!found) doubts.push('A transaction ID in the message is not in the bank records');
-    else if (found.from && (owned.has(found.from) || POLICY.acceptReportsFromOthers)) debits.push(found);
+    else if (found.from && owned.has(found.from)) debits.push(found);
     else foreign = true;
   }
 
