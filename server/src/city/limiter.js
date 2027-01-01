@@ -1,8 +1,10 @@
 /**
- * Allow `limit` calls in any `windowMs`. When calls wait, the lowest priority number goes first.
+ * Allow `limit` calls in any `windowMs`. The City counts 10 a second as they arrive, and calls can
+ * bunch up on the way, so we stay one below.
+ * When calls wait, the lowest priority number goes first.
  * @param {{ limit?: number, windowMs?: number }} [options]
  */
-export function createLimiter({ limit = 10, windowMs = 1000 } = {}) {
+export function createLimiter({ limit = 9, windowMs = 1000 } = {}) {
   /** @type {{ priority: number, go: () => void }[]} */
   const waiting = [];
   /** @type {number[]} */

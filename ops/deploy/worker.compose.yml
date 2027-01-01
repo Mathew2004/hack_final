@@ -1,0 +1,35 @@
+# Exactly one worker, in its own Compose project, so that a web release never starts a second one.
+# Its environment holds the OpenRouter key. The web process must not have it.
+name: golden-worker
+
+services:
+  worker:
+    image: golden-hour:${REVISION:?}
+    pull_policy: never
+    command: ["node", "server/src/worker.js"]
+    user: node
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Reading a scanned page runs OCR in a child process.
+    mem_limit: 1g
+    cpus: 1.5
+    pids_limit: 200
+    stop_grace_period: 15s
+    env_file:
+      - path: /etc/golden-hour/worker.env
+        format: raw
+    networks: [db, default]
+    # The image checks the web port. The worker has none, and it exits when the database is lost.
+    healthcheck: { disable: true }
+    logging:
+      driver: local
+      options: { max-size: 10m, max-file: "3" }
+
+networks:
+  db:
+    external: true
+    name: golden-hour_db

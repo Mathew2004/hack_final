@@ -1,5 +1,7 @@
 import { CityError } from '../city/client.js';
-import { PermanentError } from './handlers.js';
+import { PermanentError } from './load.js';
+
+const RENEW_MS = 5000;
 
 /**
  * Claim jobs until stopped. A notification wakes the loop and a poll catches a missed one.
@@ -19,6 +21,8 @@ export function startWorker({ queue, handlers, log, concurrency = 10, pollMs = 1
 
   /** @param {import('./queue.js').Job} job */
   async function work(job) {
+    // A job that reads a file or waits for a model can take longer than one lease.
+    const renewal = setInterval(() => void queue.renew(job).catch(() => log({ event: 'queue_error' })), RENEW_MS);
     try {
       try {
         await handlers[job.kind](job);
@@ -34,6 +38,8 @@ export function startWorker({ queue, handlers, log, concurrency = 10, pollMs = 1
     } catch {
       // The result could not be saved. The lease expires and the job runs again.
       log({ event: 'job_retry', code: 'DATABASE_ERROR' });
+    } finally {
+      clearInterval(renewal);
     }
   }
 

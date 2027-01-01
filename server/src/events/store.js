@@ -16,6 +16,8 @@ const PRIORITY = /** @type {Record<string, number>} */ ({
 /** @param {import('../city/events.js').CityEvent} event */
 function serialKey(event) {
   if (event.kind === 'BANK_JOINED') return `bank:${event.bank}`;
+  // One person's messages are read in order, so a follow-up finds the case of the first one.
+  if (event.kind === 'MESSAGE') return `customer:${/** @type {{ customer?: { id?: string } }} */ (event).customer?.id ?? ''}`;
   if (event.kind === 'RUN_STARTED' || event.kind === 'RUN_ENDED') return 'run';
   return null;
 }

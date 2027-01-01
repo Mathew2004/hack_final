@@ -13,6 +13,7 @@ Node 24, Express 5, PostgreSQL through Drizzle ORM and `pg`, Vite + React, JavaS
 | `server/src/city/` | The only code that knows the City's wire format |
 | `server/src/cases/`, `server/src/rules/` | Pure functions: snapshot in, decision with reasons out. No network, database or clock access |
 | `server/src/ai/` | The only code that calls OpenRouter. No access to City actions |
+| `server/src/work/` | Joins the parts for one case: reads, decides, saves, sends. It makes no decision of its own |
 | `server/src/portal/` | Every query is scoped by the bank in the session |
 | `web/` | Shows data. No buttons that control a case |
 

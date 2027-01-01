@@ -10,6 +10,8 @@ import { createQueue } from '../src/events/queue.js';
 import { createReplay } from '../src/events/replay.js';
 import { createEventStore } from '../src/events/store.js';
 import { startWorker } from '../src/events/worker.js';
+import { orm } from '../src/db/drizzle.js';
+import { createClockSync, readClock } from '../src/work/clock.js';
 import { createLogger } from '../src/log.js';
 import { skip, testDatabase } from './helpers/database.js';
 import { event, joined } from './helpers/events.js';
@@ -267,4 +269,35 @@ test('only an answer to ONE_TIME_CODE is removed once we know what we asked', { 
   const { rows } = await pool.query(`SELECT payload FROM events WHERE kind = 'ACTION_RESULT' ORDER BY n`);
   const kept = rows.map((row) => /** @type {any} */ (open(dataKey, row.payload)).result.text);
   assert.deepEqual(kept, answers.map(([, , expected]) => expected));
+});
+
+test('check 4b: City time follows the City, also when its clock fell behind', { skip }, async (t) => {
+  const { pool, log, lines, saveEvent } = await setup(t);
+  const start = Date.parse('2027-01-01T22:50:00+06:00');
+  const minute = 60000;
+  await saveEvent(event(1, { kind: 'RUN_STARTED', at: '2027-01-01T22:50:00+06:00', starts_at: '2027-01-01T22:50:00+06:00', ends_at: '2027-01-01T23:55:00+06:00', seconds_per_minute: 9 }));
+  await pool.query(`update runs set status = 'RUNNING', seconds_per_minute = 9, ends_at = '2027-01-01T23:55:00+06:00'`);
+  const now = async () => Math.round(((await readClock(orm(pool), 1))?.now ?? 0) - start) / minute;
+  const near = (/** @type {number} */ actual, /** @type {number} */ expected) => assert.ok(Math.abs(actual - expected) < 0.5, `${actual} is not ${expected}`);
+
+  // 270 real seconds are 30 City minutes, if the City's clock never stopped.
+  await pool.query(`update events set received_at = now() - interval '270 seconds'`);
+  near(await now(), 30);
+  // The City says 22, so 22 it is. Counting goes on from there.
+  let answer = new Date(start + 22 * minute).toISOString();
+  const sync = createClockSync({ pool, instance: 'runner-1', log, city: fakeCity({ readRun: async () => ({ status: 'RUNNING', at: answer, messages: [], cases: [] }) }) });
+  await sync();
+  near(await now(), 22);
+  await pool.query(`update runs set clock_seen_at = clock_seen_at - interval '18 seconds'`);
+  near(await now(), 24);
+  // An event that came after the answer shows that more time has passed. An older one changes nothing.
+  await saveEvent(event(2, { at: '2027-01-01T23:16:00+06:00' }));
+  near(await now(), 26);
+  await saveEvent(event(3, { at: '2027-01-01T22:55:00+06:00' }));
+  near(await now(), 26);
+  // No answer: the last one still counts.
+  const broken = createClockSync({ pool, instance: 'runner-1', log, city: fakeCity({ readRun: async () => { throw new CityError('NO_ANSWER'); } }) });
+  await broken();
+  near(await now(), 26);
+  assert.match(lines.join(''), /NO_ANSWER/);
 });

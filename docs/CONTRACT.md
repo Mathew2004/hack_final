@@ -2,7 +2,7 @@
 
 Read from the Test Runner's public docs (`http://localhost:12027/docs`, "Byte City API" version 1) and its API reference (`http://localhost:12027/API.md`) on 1 January 2027. This answers the questions in [V2 §2](../plan/V2.md#2-what-the-city-api-allows).
 
-**Source:** the published API docs only. No run has been played yet, so behaviour marked "check in a run" is still unproven.
+**Source:** the published API docs, and runs of all eight problems on 1 January. Behaviour marked "check in a run" is still unproven.
 
 ## Answers to the V2 questions
 
@@ -112,9 +112,25 @@ V3 holds the current rules. These notes explain where they come from.
 - **Rate limit:** 10 requests a second for each run needs a limiter shared by all workers, with freezes ahead of lookups.
 - **SIM swap sign:** accounts at connected banks show `sim_changed`. V2 §7 uses it as support for a theft claim.
 
+## Seen in a run
+
+- A complaint's own case can release a freeze from an earlier shift. A second release gives `FREEZE_ENDED`.
+- At a bank that is not connected, looking up one transfer shows both accounts.
+- `monthly` lists only months with activity, so a gap means that the account slept.
+- **The balance still includes frozen money.** With 20,000 frozen, the account showed 20,000 and could pay out only the other 540.
+- A freeze under `NB-M03` is permanent at once. `GET` freeze and account show it straight away.
+- **After `504 BANK_TIMEOUT` the request can have worked and still be invisible.** `GET` run did not list the action and no `ACTION_RESULT` came. `LIST_REQUESTS` showed it, and the freeze later stood in the account's `freezes`.
+- **A temporary Neon freeze ended after 20 city minutes,** although NB-C14 says 30.
+- **The City's clock can fall behind real time.** In one run it lost more than a real minute while the computer was busy. Ask `GET /runs/{run}` for `at`, and never count on from the start alone.
+- A rule change can come minutes before the end of a run. Freezes under the old rule then need `CONFIRM_FREEZE` again, and a closed case accepts it.
+- An extended freeze keeps its ID and its amount.
+- `LATER` can mean 40 minutes. The police report came as a `CALLER_UPDATE` with a PDF.
+- A freeze at Skyline took 14 city minutes. At the other banks it took 6. `ready_at` is right each time.
+- A new freeze can show as `STARTING` for a moment after its result says `ACCEPTED`.
+- Event numbers have no gaps, and each run has its own `ends_at` (23:55 in `test-1`, 00:05 in `test-3`).
+- **Windows:** port 9000 can be reserved by the system, and a server then fails with `EACCES`. Port 3000 works.
+
 ## Check in a run
 
 - Whether each bank honours `Idempotency-Key` after a `504`
-- How long temporary freezes last, compared with the bank documents
-- Whether `LIST_REQUESTS` shows a request that timed out
 - The remaining questions in [V3 §2](../plan/V3.md#2-what-the-city-api-allows)

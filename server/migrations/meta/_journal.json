@@ -15,6 +15,20 @@
       "when": 1798778909914,
       "tag": "0001_runs_and_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798780757988,
+      "tag": "0002_cases_and_portal",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798784092192,
+      "tag": "0003_city_clock",
+      "breakpoints": true
     }
   ]
 }

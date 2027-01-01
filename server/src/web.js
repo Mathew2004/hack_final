@@ -7,6 +7,8 @@ import { readConfig } from './config.js';
 import { createPool, ping } from './db/pool.js';
 import { createEventStore } from './events/store.js';
 import { createLogger } from './log.js';
+import { createAuth } from './portal/auth.js';
+import { createQueries } from './portal/queries.js';
 
 const log = createLogger('web');
 
@@ -22,7 +24,9 @@ function start() {
   const built = existsSync(join(dist, 'index.html'));
   if (config.production && !built) throw new Error('BUILD_REQUIRED');
 
-  const pool = config.databaseUrl ? createPool(config.databaseUrl, log) : null;
+  const pool = config.databaseUrl ? createPool(config.databaseUrl, log, { allowLocal: !config.production }) : null;
+  const auth = pool && createAuth({ pool });
+  const queries = pool && createQueries({ pool, dataKey: config.city?.dataKey });
   let stopping = false;
   const app = createApp({
     log,
@@ -30,6 +34,7 @@ function start() {
     ingress: pool && config.city
       ? { cityKey: config.city.key, saveEvent: createEventStore({ pool, ...config.city }) }
       : undefined,
+    portal: auth && queries ? { auth, queries, origin: config.publicOrigin } : undefined,
     staticDir: built ? dist : undefined,
     async checkReady() {
       if (stopping || !pool) throw new Error('NOT_READY');
@@ -74,6 +79,8 @@ function start() {
     process.exitCode = 1;
     shutdown();
   });
+  // The portal can wait for these. Events cannot.
+  void Promise.all([queries?.ensureBanks(), config.admin && auth?.ensureAdmin(config.admin)]).catch(() => log({ event: 'pool_error' }));
   server.listen(config.port, config.host, () => log({ event: 'listening' }));
 }
 

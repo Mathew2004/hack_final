@@ -38,11 +38,22 @@ export function poolOptions(databaseUrl, trustedCaPath = caPath) {
 }
 
 /**
+ * TLS with our own CA, always. The one exception is a throwaway database on this same computer,
+ * which the caller must allow and production never does.
+ * @param {string} databaseUrl @param {{ allowLocal?: boolean }} [options]
+ */
+export function connectionOptions(databaseUrl, { allowLocal = false } = {}) {
+  const local = allowLocal && ['localhost', '127.0.0.1'].includes(new URL(databaseUrl).hostname);
+  return local ? { connectionString: databaseUrl, statement_timeout: 5000 } : poolOptions(databaseUrl);
+}
+
+/**
  * @param {string} databaseUrl
  * @param {import('../log.js').Log} log
+ * @param {{ allowLocal?: boolean, max?: number }} [options]
  */
-export function createPool(databaseUrl, log) {
-  const pool = new Pool(poolOptions(databaseUrl));
+export function createPool(databaseUrl, log, { allowLocal, max = 5 } = {}) {
+  const pool = new Pool({ ...connectionOptions(databaseUrl, { allowLocal }), max });
   pool.on('error', () => log({ event: 'pool_error' }));
   return pool;
 }

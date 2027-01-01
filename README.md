@@ -1,8 +1,8 @@
 # Golden Hour
 
-Runnable starter for the Byte City team. Read [AGENTS.md](AGENTS.md), the [mission](PROBLEM_RAW.md) and [V3 plan](plan/V3.md) before implementing features.
+The Golden Hour service for the Byte City team. Read [AGENTS.md](AGENTS.md), the [mission](PROBLEM_RAW.md) and [V3 plan](plan/V3.md) before implementing features.
 
-**This build stores events, connects banks and recovers after a restart.** It does not read or answer messages yet. Their jobs wait in the queue. There is no case logic, model integration, sign-in or portal data, and the frontend is a placeholder.
+**This build handles a case from the message to the closing report.** It reads a message, checks the payment in the bank records, follows the money, judges each account, asks for a lawful freeze or a release, and closes the case with its reasons. The portal has an admin panel and a bank view. Its look is basic on purpose: change `web/src/style.css` and `web/src/parts.jsx`.
 
 ## Run locally
 
@@ -21,8 +21,20 @@ Open [localhost:3000](http://127.0.0.1:3000). The check runs JavaScript type che
 | `GET /health/live` | 200 if the HTTP process responds |
 | `GET /health/ready` | 200 after a successful database probe, otherwise 503. Only checks infrastructure. |
 | `POST /events` | 200 once the event and its job are saved. 401 for a wrong key, 400 for a bad event, 503 if it cannot be stored |
+| `/api/*` | The portal. Every route checks role, bank and approval. See `server/src/portal/routes.js` |
 | `GET /` | Built React shell when `web/dist` exists |
 | Other paths | JSON 404, no implicit SPA fallback |
+
+### Against the Test Runner
+
+Use a throwaway database on your own computer, never the shared one.
+
+```sh
+docker run -d --name gh-dev-pg -e POSTGRES_PASSWORD=dev -p 127.0.0.1:55432:5432 postgres:18.7-trixie
+docker exec gh-dev-pg createdb -U postgres golden_dev
+```
+
+Put these in `.env.dev`, which Git ignores: `DATABASE_URL` and `MIGRATION_DATABASE_URL` as `postgresql://postgres:dev@127.0.0.1:55432/golden_dev`, the four City settings, `HOST=0.0.0.0`, `PORT=3000`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Then run `node --env-file=.env.dev server/src/migrate.js`, `npm run dev:local` and `npm run worker:local`. In the runner's dashboard, set the event URL to `http://host.docker.internal:3000/events`.
 
 ## Configuration
 
@@ -38,4 +50,4 @@ The server reads the root `.env` in development. Exported variables take precede
 
 ## Extend
 
-Start with the [implementation handoff](docs/HANDOFF.md). Use `npm test` for the synthetic, local-only tests and `npm run typecheck` for strict JSDoc checks. Run `npm run check` and `npm audit` before handing off changes. The automated suite uses a fake City. The mission checks in V3 §12 remain open.
+Start with the [implementation handoff](docs/HANDOFF.md). Use `npm test` for the synthetic, local-only tests and `npm run typecheck` for strict JSDoc checks. Run `npm run check` and `npm audit` before handing off changes. The automated suite uses a fake City and no model. Set `TEST_DATABASE_URL` for the case, recovery and portal tests. Two scripts measure the models on real calls: `server/eval/run.js` for reading messages and `server/eval/rules.js` for reading bank rules.

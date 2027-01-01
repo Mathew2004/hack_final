@@ -12,6 +12,7 @@ const KINDS = {
   UNFREEZE_REQUEST: 'wants their own frozen money back',
   QUESTION: 'asks for information',
   FOLLOW_UP: 'only adds a detail to an earlier report',
+  THANKS: 'only says thanks or greets, reports nothing and asks nothing',
   SPAM: 'advertising or bait',
   UNCLEAR: 'cannot tell',
 };

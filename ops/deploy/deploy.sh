@@ -70,6 +70,10 @@ route "$SLOT"
 sleep 1
 curl -fsS --max-time 4 --resolve byte-city.shirshen.me:443:127.0.0.1 \
   https://byte-city.shirshen.me/health/ready | grep -q '"ready"'
+# One worker, on the same version. Jobs keep their place while it is replaced.
+if [[ -e $config/worker.compose.yml ]]; then
+  docker compose -f "$config/worker.compose.yml" up -d --no-deps worker
+fi
 echo "$target" > "$state/deployed.new"
 mv "$state/deployed.new" "$state/deployed"
 trap - EXIT

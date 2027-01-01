@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { accessLog } from './http/access.js';
 import { eventIngress } from './events/ingress.js';
 import { handleError, sendError } from './http/errors.js';
+import { portalRoutes } from './portal/routes.js';
 
 /**
  * No environment, database or listen side effects at import time.
@@ -11,14 +12,17 @@ import { handleError, sendError } from './http/errors.js';
  *   log: import('./log.js').Log,
  *   checkReady: () => Promise<void>,
  *   ingress?: { cityKey: string, saveEvent: import('./events/store.js').SaveEvent },
+ *   portal?: { auth: import('./portal/auth.js').Auth, queries: import('./portal/queries.js').Queries, origin?: string },
  *   production?: boolean,
  *   staticDir?: string
  * }} options
  */
-export function createApp({ log, checkReady, ingress, production = false, staticDir }) {
+export function createApp({ log, checkReady, ingress, portal, production = false, staticDir }) {
   const app = express();
   app.disable('x-powered-by');
   app.disable('etag');
+  // nginx on the same host is the only proxy, so its address is the client's for rate limits.
+  if (production) app.set('trust proxy', 'loopback, uniquelocal');
   app.enable('case sensitive routing');
   app.enable('strict routing');
   app.use(accessLog(log));
@@ -65,7 +69,8 @@ export function createApp({ log, checkReady, ingress, production = false, static
     });
   }
 
-  // Mount protected portal routes here, before public assets.
+  if (portal) app.use('/api', portalRoutes({ ...portal, production }));
+
   if (staticDir) {
     app.use('/assets', (_req, res, next) => {
       res.locals.route = 'asset';

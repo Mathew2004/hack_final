@@ -3,10 +3,15 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "@tesseract.js-data/ben": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
     "drizzle-orm": "0.45.4",
     "express": "5.3.0",
     "helmet": "8.3.1",
+    "pdfjs-dist": "6.5.438",
     "pg": "8.23.1",
+    "tesseract.js": "7.0.0",
     "zod": "4.6.7"
   }
 }

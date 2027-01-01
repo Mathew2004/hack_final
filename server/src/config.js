@@ -7,6 +7,11 @@ const settings = z.object({
   HOST: z.ipv4().default('127.0.0.1'),
   PORT: z.string().regex(/^\d+$/).default('3000').transform(Number).pipe(z.int().min(1).max(65535)),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
+  // Where browsers open the portal. Writes from any other origin are refused.
+  PUBLIC_ORIGIN: z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin).optional(),
+  // The first admin. Created at the start of the web process, never with a default password.
+  ADMIN_EMAIL: z.email().transform((email) => email.toLowerCase()).optional(),
+  ADMIN_PASSWORD: z.string().min(12).optional(),
 });
 
 const citySettings = z.object({
@@ -19,6 +24,9 @@ const citySettings = z.object({
 
 /** Only entry points read the local file. Never export the full environment. */
 export const readConfig = () => parseConfig(readEnv());
+
+/** Only the worker may ask for it. Without it, messages are read with local phrases. */
+export const readModelKey = () => readEnv().OPENROUTER_API_KEY || null;
 
 /** The owner role. Only the migration command may ask for it. */
 export function readMigrationUrl() {
@@ -43,9 +51,10 @@ function readEnv() {
 
 /** @param {NodeJS.ProcessEnv} env */
 export function parseConfig(env) {
-  const parsed = settings.safeParse(env);
+  // An empty line in an env file means that the setting is not set.
+  const parsed = settings.safeParse(Object.fromEntries(Object.entries(env).filter(([, value]) => value !== '')));
   if (!parsed.success) throw new Error('INVALID_CONFIG');
-  const { NODE_ENV, HOST, PORT, DATABASE_URL } = parsed.data;
+  const { NODE_ENV, HOST, PORT, DATABASE_URL, PUBLIC_ORIGIN, ADMIN_EMAIL, ADMIN_PASSWORD } = parsed.data;
   if (NODE_ENV === 'production' && !DATABASE_URL) throw new Error('DATABASE_REQUIRED');
 
   // All four, or none while the service is not connected to a City yet.
@@ -59,6 +68,8 @@ export function parseConfig(env) {
     host: HOST,
     port: PORT,
     databaseUrl: DATABASE_URL,
+    publicOrigin: PUBLIC_ORIGIN,
+    admin: ADMIN_EMAIL && ADMIN_PASSWORD ? { email: ADMIN_EMAIL, password: ADMIN_PASSWORD } : undefined,
     city: city?.data && {
       url: city.data.CITY_URL,
       key: city.data.CITY_KEY,

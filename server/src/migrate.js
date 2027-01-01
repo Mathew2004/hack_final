@@ -6,7 +6,7 @@ import { createLogger } from './log.js';
 const log = createLogger('migrate');
 
 try {
-  const pool = createPool(readMigrationUrl(), log);
+  const pool = createPool(readMigrationUrl(), log, { allowLocal: process.env.NODE_ENV !== 'production' });
   try {
     await runMigrations(pool);
   } finally {

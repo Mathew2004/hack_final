@@ -72,11 +72,16 @@ curl --retry 5 --retry-connrefused --retry-delay 1 -fsS https://byte-city.shirsh
   in /etc/golden-hour/web.env (0600, raw Docker values). Never source the file
   as shell code. Keep OpenRouter local until the worker needs it. A changed
   environment requires a new deployment before the freeze.
-- Before releasing the persistent worker, install the updated scripts on the
-  VPS, configure the City settings and stable data encryption key, apply
-  migrations with the owner role, and provision one worker outside the web
-  slots. The script runs only the worker's --check preflight. Verify that
-  authenticated events reach the queue and are processed before submission.
-- Before judging, follow ../postgres/README.md to close public access and
+- The worker is its own Compose project. Install worker.compose.yml and the
+  updated deploy.sh in /etc/golden-hour, and create /etc/golden-hour/worker.env
+  (0600, raw Docker values) with NODE_ENV, DATABASE_URL, CITY_URL, CITY_KEY,
+  CITY_INSTANCE, DATA_KEY and OPENROUTER_API_KEY. CITY_* and DATA_KEY must be the
+  same as in web.env. A release then replaces the worker after the web switch.
+  Run exactly one. Verify that events are processed before submission.
+- Apply migrations with the owner role before each release that needs them.
+  0001 to 0003 are needed before the first release with case handling.
+- Add ADMIN_EMAIL and ADMIN_PASSWORD (12 characters or more) to web.env. The web
+  process creates that admin when it starts.
+- Before the first run, follow ../postgres/README.md to close public access and
   rotate credentials. Update both app environment files and redeploy. Keep
   the database network name golden-hour_db. Retest readiness after rotation.

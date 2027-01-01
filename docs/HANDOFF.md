@@ -1,13 +1,21 @@
 # Implementation handoff
 
-## Where to start
+## Where it stands
 
-1. Verify the runner contract against its public docs using [V3 §2](../plan/V3.md#2-what-the-city-api-allows). Record the answers in `docs/CONTRACT.md`. Keep real payloads, secrets and team details out of the repository.
-2. **Started.** Runs, bank connections, events, jobs and a minimal `actions` table exist. Apply migration `0001` before releasing this code, because ingress reads the new `generation` column. Add further migrations using the existing [PostgreSQL roles](../ops/postgres/README.md). Keep schema changes separate from server startup. Test against a disposable database.
-3. **Done with a fake City.** Ingress, queue, replay and bank connection work. Next, register with the runner and repeat on `test-1`.
-4. Add a handler in `events/handlers.js` for each remaining event kind. Until then its jobs wait as `READY`. Every handler must be safe to run twice. A job lease lasts 15 s and is not extended, so add renewal before any handler can take longer, such as one that calls a model.
-   Save every action in `actions` with its City ID. Ingress reads `request.info` there and removes only answers to `ONE_TIME_CODE`. For an unknown action it still removes a bare 4 to 8 digit answer, which may be an amount, so the handler must read that answer again from the City. Never automatically retry a transaction that performs network I/O.
-5. Add features against the [V3 schedule and checks](../plan/V3.md#12-checks-before-submitting). Each feature needs its own real tests. Keep integration tests disconnected from live City and model endpoints by default.
+**Works, with a fake City in tests and on the Test Runner:** reading messages, ownership checks, tracing, signs, freezes under each bank's rule, approval, statements, watches, confirm, extend, release, lost answers, rule changes, closing, replies, sign-in, bank isolation, notices, records and cost.
+
+**How a case moves.** An event saves what it says and wakes its case. One `LOOK` job then settles what is unknown, decides, plans, sends and sets the next look. A look can run at any time and as often as needed, because each action has an `op_key` that is planned once. Looks at one case never overlap.
+
+**Not built yet**
+
+1. Officer corrections, and the money map as a picture. The case page lists the traced payments and linked cases.
+2. Row-level security as a second layer behind `portal/queries.js`.
+3. `SEND_CODE`. No document asks for it from a caller who is logged in and owns the account.
+4. Questions are answered from notices and short documents by matching words, so a Banglish question may miss an English document.
+
+**Before a release:** apply migrations `0001` to `0003` with the owner role, set the worker and admin settings in [the deployment notes](../ops/deploy/README.md), and change `CITY_INSTANCE` whenever the City server changes.
+
+**When you add a job kind,** put its handler in `work/handlers.js`. It must be safe to run twice. The worker renews the lease while a job runs. Never retry a transaction that does network work.
 
 ## Code map
 
@@ -21,10 +29,15 @@
 | `server/src/db/` | Drizzle schema and migrations, TLS pool, readiness query and single-client transaction helper |
 | `server/src/worker.js` | Own the job loop, `LISTEN` connection and replay timer |
 | `server/src/city/` | City client, rate limit, event shapes and removal of codes and phones |
-| `server/src/events/` | Ingress, event store, queue, handlers, replay and worker loop |
+| `server/src/events/` | Ingress, event store, queue, run handlers, replay and worker loop |
+| `server/src/cases/` | Pure decisions: `ledger.js` traces, `signs.js` finds facts, `decide.js` holds the table, `policy.js` every threshold, `words.js` what callers read |
+| `server/src/rules/` | `library.js` the checked bank rules, `rule.js` which one applies and what proof it needs |
+| `server/src/ai/` | `alias.js` hides private values, `read.js` reads text, `rules.js` reads a changed rule, `local.js` works without a model |
+| `server/src/work/` | `look.js` one look at a case, `identify.js` who and which payment, `picture.js` the trace, `theft.js` and `release.js` what to do, `actions.js` send once and settle |
+| `server/src/portal/` | Sign-in, routes and bank-scoped queries |
 | `server/src/crypto.js` | Payload encryption, fingerprints and secret comparison |
-| `server/test/` | Synthetic HTTP, privacy, configuration and transaction tests |
-| `web/src/` | Public React entry point. Replace the placeholder with authorized views |
+| `server/test/` | Unit tests, and whole cases against the fake City in `helpers/city.js` |
+| `web/src/` | `api.js` talks to the server, `parts.jsx` shared pieces, `pages/` one file for each group of pages, `style.css` the whole look |
 
 Each reserved domain folder has a short boundary description. Keep route parsing, orchestration, pure decisions and storage separate. Inject external dependencies so tests can use local fakes. Avoid global clients and shared mutable state.
 

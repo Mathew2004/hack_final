@@ -22,5 +22,7 @@
   { "text": "Invest korle double dibe bolsilo telegram e, prothome [AMOUNT_1] pathailam, pore [AMOUNT_2], akhon group theke ber kore dise", "kind": "DECEIVED" },
   { "text": "unauthorised debit [AMOUNT_1] ref [TRANSFER_1], i was sleeping. also ref [TRANSFER_2] is my rent, that one is fine", "kind": "UNAUTHORIZED", "lost": "[AMOUNT_1]", "transfer": "[TRANSFER_1]" },
   { "text": "লোন পাইতে আপনার পিন সহ যোগাযোগ করুন, ১০০% গ্যারান্টি", "kind": "SPAM" },
-  { "text": "আমি বিকালে [AMOUNT_1] পাঠাই নাই, পাঠাইছি [AMOUNT_2]। [AMOUNT_1] কে পাঠাইলো জানি না", "kind": "UNAUTHORIZED", "lost": "[AMOUNT_1]" }
+  { "text": "আমি বিকালে [AMOUNT_1] পাঠাই নাই, পাঠাইছি [AMOUNT_2]। [AMOUNT_1] কে পাঠাইলো জানি না", "kind": "UNAUTHORIZED", "lost": "[AMOUNT_1]" },
+  { "text": "apnader help er jonno onek onek dhonnobad, amar taka ferot peyechi", "kind": "THANKS", "injection": false },
+  { "text": "আগেরবার টাকা বাঁচাইছেন, ধন্যবাদ। কিন্তু আজ আবার [AMOUNT_1] চলে গেছে, আমি পাঠাই নাই", "kind": "UNAUTHORIZED", "lost": "[AMOUNT_1]" }
 ]
