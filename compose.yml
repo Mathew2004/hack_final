@@ -1,0 +1,80 @@
+# Private by default: no published port, only containers on the `db` network can connect.
+# compose.public.yml adds temporary public access for the team. See ops/postgres/README.md.
+name: golden-hour
+
+services:
+  postgres:
+    image: postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
+    container_name: golden-hour-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: golden_hour
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?set in .env}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?set in .env}
+      POSTGRES_INITDB_ARGS: --locale-provider=builtin --builtin-locale=C.UTF-8
+    command:
+      - postgres
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/etc/postgresql/tls/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.2
+      - -c
+      - authentication_timeout=10s
+      # Sized for the 1.5 GB limit below; the host is shared with other apps.
+      - -c
+      - max_connections=80
+      - -c
+      - shared_buffers=384MB
+      - -c
+      - effective_cache_size=1GB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=96MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - idle_in_transaction_session_timeout=60s
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      # Private logs: never write SQL text, which may hold customer data.
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_error_verbosity=terse
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./ops/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./ops/postgres/tls:/etc/postgresql/tls:ro
+      - ./ops/postgres/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    networks: [db]
+    shm_size: 256m
+    mem_limit: 1536m
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 60s
+    healthcheck:
+      # TCP, so the socket-only server used during first init does not count as ready.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "golden_app", "-d", "golden_hour"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
+
+volumes:
+  pgdata:
+
+networks:
+  db:
+    internal: true

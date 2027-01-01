@@ -1,0 +1,8 @@
+# TEMPORARY: exposes Postgres to the internet over TLS for team development.
+services:
+  postgres:
+    ports: ["5432:5432"]
+    networks: [db, public]
+
+networks:
+  public:
