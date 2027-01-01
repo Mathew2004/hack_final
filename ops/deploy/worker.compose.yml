@@ -22,7 +22,7 @@ services:
     env_file:
       - path: /etc/golden-hour/worker.env
         format: raw
-    networks: [db, default]
+    networks: [db, default, city]
     # The image checks the web port. The worker has none, and it exits when the database is lost.
     healthcheck: { disable: true }
     logging:
@@ -30,6 +30,9 @@ services:
       options: { max-size: 10m, max-file: "3" }
 
 networks:
+  city:
+    external: true
+    name: golden-city
   db:
     external: true
     name: golden-hour_db

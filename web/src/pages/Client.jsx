@@ -1,47 +1,57 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { BankChoice, Problem, Table, Time, useData } from '../parts.jsx';
-import { fields } from './SignIn.jsx';
+import { Icon } from '../Brand.jsx';
+import { Credentials, Entrance, fields } from './SignIn.jsx';
 
 const WARNING = 'This page cannot freeze money. If money is leaving your account now, report it in your bank\'s own app or helpline first.';
+
+const NOTE = 'Golden Hour never asks for your PIN or one-time code';
 
 /** The same session as the staff sign-in, behind its own page. @param {{ onDone: () => void }} props */
 export function ClientSignIn({ onDone }) {
   const [error, setError] = useState(/** @type {Error | null} */ (null));
+  const [busy, setBusy] = useState(false);
   return (
-    <form className="card narrow" onSubmit={(event) => {
-      api('/login', { method: 'POST', body: fields(event) }).then(onDone, setError);
-    }}>
-      <h1>Golden Hour for customers</h1>
-      <p className="quiet">Report a problem with your money and read our answers.</p>
-      <label>Email <input name="email" type="email" autoComplete="username" required /></label>
-      <label>Password <input name="password" type="password" autoComplete="current-password" required /></label>
-      <Problem error={error} />
-      <button>Sign in</button>
-      <p className="quiet">New here? <a href="#/client-signup">Create an account</a></p>
-      <p className="quiet">Work at a bank? <a href="#/">Staff sign-in</a></p>
-    </form>
+    <Entrance note={NOTE}>
+      <h1>Customer sign-in</h1>
+      <p>Report a problem with your money and read our answers.</p>
+      <form onSubmit={(event) => {
+        setBusy(true);
+        api('/login', { method: 'POST', body: fields(event) }).then(onDone, setError).finally(() => setBusy(false));
+      }}>
+        <Credentials work={false} />
+        <Problem error={error} />
+        <button disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}<Icon name="arrow" /></button>
+      </form>
+      <div className="auth-link">New here? <a href="#/client-signup">Create an account</a></div>
+      <div className="auth-link">Work at a bank? <a href="#/">Staff sign-in</a></div>
+    </Entrance>
   );
 }
 
 /** @param {{ onDone: () => void }} props */
 export function ClientSignUp({ onDone }) {
   const [error, setError] = useState(/** @type {Error | null} */ (null));
+  const [busy, setBusy] = useState(false);
   return (
-    <form className="card narrow" onSubmit={(event) => {
-      const body = fields(event);
-      api('/client/signup', { method: 'POST', body })
-        .then(() => api('/login', { method: 'POST', body: { email: body.email, password: body.password } })).then(onDone, setError);
-    }}>
+    <Entrance note={NOTE}>
       <h1>Create an account</h1>
-      <label>Your name <input name="name" autoComplete="name" minLength={2} maxLength={100} required /></label>
-      <BankChoice />
-      <label>Email <input name="email" type="email" autoComplete="username" required /></label>
-      <label>Password, at least 12 characters <input name="password" type="password" minLength={12} autoComplete="new-password" required /></label>
-      <Problem error={error} />
-      <button>Create account</button>
-      <p className="quiet"><a href="#/client">I already have an account</a></p>
-    </form>
+      <p>For customers of the five city banks.</p>
+      <form onSubmit={(event) => {
+        const body = fields(event);
+        setBusy(true);
+        api('/client/signup', { method: 'POST', body })
+          .then(() => api('/login', { method: 'POST', body: { email: body.email, password: body.password } })).then(onDone, setError).finally(() => setBusy(false));
+      }}>
+        <label>Your name<input name="name" autoComplete="name" minLength={2} maxLength={100} required /></label>
+        <BankChoice />
+        <Credentials signup work={false} />
+        <Problem error={error} />
+        <button disabled={busy}>{busy ? 'Creating…' : 'Create account'}<Icon name="arrow" /></button>
+      </form>
+      <div className="auth-link"><a href="#/client">I already have an account</a></div>
+    </Entrance>
   );
 }
 
@@ -51,7 +61,7 @@ export function Reports({ viewer }) {
   const { data, error } = useData('/reports', 5000);
   return (
     <section>
-      <header className="bar"><h1>{client ? 'My cases' : 'Client reports'}</h1>{client && <a href="#/new">New case</a>}</header>
+      <h1>{client ? 'My cases' : 'Client reports'}</h1>
       <p className="quiet">{client ? WARNING : 'Written in our own customer portal. Nobody checked who the writer is, and these never lead to a freeze.'}</p>
       <Problem error={error} />
       <Table rows={data} empty={client ? 'You have no cases yet.' : 'No reports.'} onPick={(row) => `#/reports/${row.id}`} columns={[
@@ -89,9 +99,10 @@ function useSend() {
 export function NewReport() {
   const { send, error, busy } = useSend();
   return (
-    <form className="card" onSubmit={(event) => void send('/reports', fields(event), ({ id }) => { window.location.hash = `#/reports/${id}`; })}>
+    <section>
       <h1>New case</h1>
       <p className="quiet">{WARNING}</p>
+      <form className="card" onSubmit={(event) => void send('/reports', fields(event), ({ id }) => { window.location.hash = `#/reports/${id}`; })}>
       <label>Title <input name="title" minLength={3} maxLength={120} required placeholder="Money left my account" /></label>
       <label>What happened? Bangla, Banglish or English
         <textarea name="text" rows={6} minLength={3} maxLength={4000} required />
@@ -99,7 +110,8 @@ export function NewReport() {
       <p className="quiet">Add the amount, the time and the transaction ID if you know them. Never write your PIN or one-time code.</p>
       <Problem error={error} />
       <div className="bar"><button disabled={busy}>Send</button><a href="#/reports">Cancel</a></div>
-    </form>
+      </form>
+    </section>
   );
 }
 
@@ -111,7 +123,7 @@ export function ReportDetail({ id, viewer }) {
   if (!data) return error ? <Problem error={error} /> : <p className="quiet">Loading…</p>;
   return (
     <section>
-      <p><a href="#/reports">All cases</a></p>
+      <a className="back" href="#/reports">← All cases</a>
       <h1>{data.title}</h1>
       <p className="quiet">{client ? WARNING : `${data.client} says they use ${data.bank}. Nobody checked this. LLM cost $${Number(data.cost).toFixed(5)}`}</p>
       <ol className="thread" aria-live="polite">
