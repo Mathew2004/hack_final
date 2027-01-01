@@ -259,7 +259,7 @@ export const steps = pgTable('steps', {
 
 export const llmCalls = pgTable('llm_calls', {
   id: id(),
-  // Empty for a report from the client portal, which has no run.
+  // Empty only for calls of the removed customer portal.
   runId: bigint('run_id', { mode: 'number' }).references(() => runs.id),
   caseId: caseId(),
   reportId: bigint('report_id', { mode: 'number' }).references(() => reports.id),
@@ -312,9 +312,9 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   passwordHash: text('password_hash').notNull(),
   role: userRole('role').notNull(),
-  // Only clients give one. It is hidden from the model like any other name.
+  // Not used any more. Only the removed customer portal filled it.
   name: text('name'),
-  // Empty for the admin. For a client it is the bank they say they use, which nobody has checked.
+  // Empty for the admin.
   bank: text('bank').references(() => banks.id),
   status: userStatus('status').notNull().default('PENDING'),
   createdAt: time('created_at').notNull().defaultNow(),
@@ -336,8 +336,8 @@ export const notices = pgTable('notices', {
 });
 
 /**
- * A case that a client opened in our own portal. The City does not know it, so it can never lead to
- * a freeze, and it stays apart from `cases`.
+ * Not used any more. The customer portal was removed, and its two tables stay so that no record is
+ * lost and the release needs no change to the database. The role CLIENT can no longer sign in.
  */
 export const reports = pgTable('reports', {
   id: id(),
@@ -349,7 +349,7 @@ export const reports = pgTable('reports', {
   createdAt: time('created_at').notNull().defaultNow(),
 }, (t) => [unique('reports_user_id_key').on(t.userId, t.key), index('reports_bank').on(t.bank)]);
 
-/** What the client wrote, and our answers. Rows are added, and the text is never edited. */
+/** Not used any more, like `reports`. */
 export const reportMessages = pgTable('report_messages', {
   id: id(),
   reportId: bigint('report_id', { mode: 'number' }).notNull().references(() => reports.id),

@@ -10,7 +10,7 @@ export const COOKIE = 'gh_session';
 const COST = { memory: 19456, passes: 2, parallelism: 1, tagLength: 32 };
 const derive = promisify(argon2);
 
-/** @typedef {{ id: number, email: string, role: 'ADMIN' | 'OFFICER' | 'CLIENT', bank: string | null }} Viewer */
+/** @typedef {{ id: number, email: string, role: 'ADMIN' | 'OFFICER', bank: string | null }} Viewer */
 
 /** @param {string} password */
 export async function hashPassword(password) {
@@ -36,8 +36,8 @@ export function createAuth({ pool }) {
   // Compared when the address is unknown, so both answers take the same time.
   const nobody = hashPassword(randomBytes(16).toString('hex'));
 
-  /** An officer needs their own approval and their bank's. Suspending either works at once. A bank's state never shuts out a client. */
-  const mayEnter = sql`${users.status} = 'APPROVED' and (${users.role} in ('ADMIN', 'CLIENT') or ${banks.status} = 'APPROVED')`;
+  /** An officer needs their own approval and their bank's. Suspending either works at once. */
+  const mayEnter = sql`${users.status} = 'APPROVED' and (${users.role} = 'ADMIN' or (${users.role} = 'OFFICER' and ${banks.status} = 'APPROVED'))`;
 
   return {
     /** Create the first admin from the environment, or set its password again. @param {{ email: string, password: string }} admin */
@@ -55,11 +55,6 @@ export function createAuth({ pool }) {
         await tx.insert(users).values({ email, passwordHash, role: 'OFFICER', bank }).onConflictDoNothing();
         await tx.update(banks).set({ status: 'PENDING' }).where(and(eq(banks.id, bank), eq(banks.status, 'NEW')));
       });
-    },
-
-    /** A client needs no approval, because they reach their own reports only. @param {{ name: string, email: string, password: string, bank: string }} form */
-    async signUpClient({ name, email, password, bank }) {
-      await db.insert(users).values({ name, email, passwordHash: await hashPassword(password), role: 'CLIENT', bank, status: 'APPROVED' }).onConflictDoNothing();
     },
 
     /**
@@ -82,7 +77,8 @@ export function createAuth({ pool }) {
       const [user] = await db.select({ id: users.id, email: users.email, role: users.role, bank: users.bank }).from(sessions)
         .innerJoin(users, eq(users.id, sessions.userId)).leftJoin(banks, eq(banks.id, users.bank))
         .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, sql`now()`), mayEnter));
-      return user ?? null;
+      if (!user || user.role === 'CLIENT') return null;
+      return { ...user, role: user.role };
     },
 
     /** @param {string | undefined} token */

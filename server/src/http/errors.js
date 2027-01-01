@@ -29,7 +29,7 @@ export function handleError(error, _req, res, _next) {
   }
   // Set by express.json.
   if (error?.type === 'entity.too.large') sendError(res, 'BODY_TOO_LARGE');
-  else if (error?.code === 'INVALID_REQUEST' || error?.code === 'SLOW_DOWN') sendError(res, error.code);
+  else if (error?.code === 'INVALID_REQUEST') sendError(res, 'INVALID_REQUEST');
   else if (error?.status === 400) sendError(res, res.locals.route === 'events' ? 'INVALID_EVENT' : 'INVALID_REQUEST');
   else sendError(res, 'INTERNAL_ERROR');
 }

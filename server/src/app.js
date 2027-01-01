@@ -12,7 +12,7 @@ import { portalRoutes } from './portal/routes.js';
  *   log: import('./log.js').Log,
  *   checkReady: () => Promise<void>,
  *   ingress?: { cityKey: string, saveEvent: import('./events/store.js').SaveEvent },
- *   portal?: { auth: import('./portal/auth.js').Auth, queries: import('./portal/queries.js').Queries, reports?: import('./portal/reports.js').Reports, origin?: string },
+ *   portal?: { auth: import('./portal/auth.js').Auth, queries: import('./portal/queries.js').Queries, origin?: string },
  *   production?: boolean,
  *   staticDir?: string
  * }} options

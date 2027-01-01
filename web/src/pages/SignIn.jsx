@@ -5,31 +5,31 @@ import { Landscape } from '../Landscape.jsx';
 import { BankChoice, Problem } from '../parts.jsx';
 
 /** @param {import('react').FormEvent<HTMLFormElement>} event */
-export const fields = (event) => {
+const fields = (event) => {
   event.preventDefault();
   return Object.fromEntries(new FormData(event.currentTarget));
 };
 
-/** @param {{ children: import('react').ReactNode, note?: string }} props */
-export function Entrance({ children, note = 'Authorized bank staff and administrators only' }) {
+/** @param {{ children: import('react').ReactNode }} props */
+function Entrance({ children }) {
   return (
     <main className="entrance">
       <div className="auth">
         <Brand />
         <div className="auth-body">{children}</div>
-        <footer><Icon name="lock" size={15} />{note}</footer>
+        <footer><Icon name="lock" size={15} />Authorized bank staff and administrators only</footer>
       </div>
       <div className="art"><Landscape /></div>
     </main>
   );
 }
 
-/** @param {{ signup?: boolean, work?: boolean }} props */
-export function Credentials({ signup = false, work = true }) {
+/** @param {{ signup?: boolean }} props */
+function Credentials({ signup = false }) {
   const [visible, setVisible] = useState(false);
   return (
     <>
-      <label>{work ? 'Work email' : 'Email'}<input name="email" type="email" autoComplete="username" placeholder={work ? 'name@bank.com' : 'name@example.com'} required /></label>
+      <label>Work email<input name="email" type="email" autoComplete="username" placeholder="name@bank.com" required /></label>
       <div>
         <label htmlFor="password">Password</label>
         <div className="password">
@@ -61,7 +61,6 @@ export function SignIn({ onDone }) {
         <button disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}<Icon name="arrow" /></button>
       </form>
       <div className="auth-link">New fraud officer? <a href="#/signup">Request access</a></div>
-      <div className="auth-link">Bank customer? <a href="#/client">Customer sign-in</a></div>
     </Entrance>
   );
 }

@@ -168,10 +168,6 @@ summary strong { margin-right: 8px; }
 .timeline p { margin-top: 5px; font-size: 13px; }
 .timeline p.quiet { font-size: 12px; }
 
-.thread { list-style: none; margin: 20px 0 0; padding: 0; }
-.thread .card { max-width: 44rem; }
-.thread .mine { margin-left: auto; border-color: var(--accent); }
-.thread p { margin-top: 8px; }
 
 @media (max-width: 1190px) {
   .figures:not(.metrics) { grid-template-columns: repeat(3, minmax(0,1fr)); }

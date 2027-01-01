@@ -11,8 +11,6 @@ const paths = {
   documents: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8m-8 4h5',
   activity: 'M2 12h5l3-9 4 18 3-9h5',
   notices: 'M8 8l12-5v16L8 14H4a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2zM8 8v6m-3 0 2 7h4l-2-6',
-  reports: 'M4 4h16v12H9l-5 5zM8 8h8m-8 4h5',
-  new: 'M12 5v14M5 12h14',
   exit: 'M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   eye: 'M2 12Q12 -3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',

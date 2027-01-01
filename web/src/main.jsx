@@ -7,15 +7,13 @@ import { Overview, People } from './pages/Admin.jsx';
 import { Activity, Documents, Freezes, Notices } from './pages/Bank.jsx';
 import { CaseDetail } from './pages/CaseDetail.jsx';
 import { Cases } from './pages/Cases.jsx';
-import { ClientSignIn, ClientSignUp, NewReport, ReportDetail, Reports } from './pages/Client.jsx';
 import { SignIn, SignUp } from './pages/SignIn.jsx';
 import './style.css';
 
 /** Each page with its menu name. The server checks every request again. */
 const PAGES = /** @type {const} */ ({
-  ADMIN: [['overview', 'Overview', Overview], ['cases', 'Cases', Cases], ['freezes', 'Freezes', Freezes], ['reports', 'Client reports', Reports], ['people', 'Banks', People], ['activity', 'Activity', Activity], ['documents', 'Documents', Documents]],
-  OFFICER: [['cases', 'Cases', Cases], ['freezes', 'Freezes', Freezes], ['reports', 'Client reports', Reports], ['notices', 'Notices', Notices], ['activity', 'Activity', Activity], ['documents', 'Documents', Documents]],
-  CLIENT: [['reports', 'My cases', Reports], ['new', 'New case', NewReport]],
+  ADMIN: [['overview', 'Overview', Overview], ['cases', 'Cases', Cases], ['freezes', 'Freezes', Freezes], ['people', 'Banks', People], ['activity', 'Activity', Activity], ['documents', 'Documents', Documents]],
+  OFFICER: [['cases', 'Cases', Cases], ['freezes', 'Freezes', Freezes], ['notices', 'Notices', Notices], ['activity', 'Activity', Activity], ['documents', 'Documents', Documents]],
 });
 
 /** The page is in the address after #, so links and the back button work. */
@@ -34,11 +32,10 @@ function App() {
   const { data: viewer, error, reload } = useData('/me');
   const [name, id] = useRoute();
   const [logoutError, setLogoutError] = useState(/** @type {Error | null} */ (null));
-  const client = viewer?.role === 'CLIENT';
   async function signOut() {
     try {
       await api('/logout', { method: 'POST' });
-      window.history.replaceState(null, '', client ? '/#/client' : '/');
+      window.history.replaceState(null, '', '/');
       window.location.reload();
     } catch (failure) {
       setLogoutError(/** @type {Error} */ (failure));
@@ -47,12 +44,10 @@ function App() {
   if (!viewer && !error) return <p className="quiet">Loading…</p>;
   if (!viewer) {
     const enter = () => void reload();
-    if (name === 'client') return <ClientSignIn onDone={enter} />;
-    if (name === 'client-signup') return <ClientSignUp onDone={enter} />;
     return name === 'signup' ? <SignUp /> : <SignIn onDone={enter} />;
   }
 
-  const pages = PAGES[/** @type {'ADMIN' | 'OFFICER' | 'CLIENT'} */ (viewer.role)];
+  const pages = PAGES[/** @type {'ADMIN' | 'OFFICER'} */ (viewer.role)];
   const [active, , Page] = [...pages].find(([key]) => key === name) ?? pages[0];
   return (
     <div className="shell">
@@ -67,7 +62,7 @@ function App() {
         </nav>
         <div className="account">
           <div className="identity">
-            <strong>{client ? 'Customer' : viewer.bank ? `${viewer.bank} · Fraud officer` : 'Administrator'}</strong>
+            <strong>{viewer.bank ? `${viewer.bank} · Fraud officer` : 'Administrator'}</strong>
             <span title={viewer.email}>{viewer.email}</span>
           </div>
           <button type="button" className="signout" title="Sign out" aria-label="Sign out"
@@ -76,11 +71,11 @@ function App() {
       </div>
       <main className="workspace">
         <div className="context">
-          <span><Icon name="people" size={16} />{client ? 'Customer portal' : viewer.bank ? `${viewer.bank} bank portal` : 'Admin console'}</span>
+          <span><Icon name="people" size={16} />{viewer.bank ? `${viewer.bank} bank portal` : 'Admin console'}</span>
           <span><Icon name="clock" size={15} />City time (UTC+6)</span>
         </div>
         <Problem error={logoutError} />
-        {name === 'cases' && id && !client ? <CaseDetail key={id} id={id} /> : name === 'reports' && id ? <ReportDetail key={id} id={id} viewer={viewer} /> : <Page viewer={viewer} />}
+        {name === 'cases' && id ? <CaseDetail key={id} id={id} /> : <Page />}
       </main>
     </div>
   );

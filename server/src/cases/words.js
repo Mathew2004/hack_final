@@ -157,42 +157,6 @@ const TEXTS = {
     banglish: 'Apnar nijer na emon account-er kono tottho amra dite pari na.',
     bn: 'আপনার নিজের নয় এমন অ্যাকাউন্টের কোনো তথ্য আমরা দিতে পারি না।',
   },
-  /** For a report in the client portal. We saw no bank record, so these claim nothing about one. */
-  REPORT_THEFT: {
-    en: 'We saved your report, and your bank\'s fraud officers can read it here. This page cannot freeze money. Please also report it in your bank\'s own app or helpline right now, because a freeze can only start there. Change your PIN, and never share your PIN or one-time code.',
-    banglish: 'Apnar report shongrokkhon kora hoyeche, apnar bank-er fraud officer-ra eta porte parben. Ei page theke taka freeze kora jay na. Ekhoni bank-er nijer app ba helpline-eo janan, karon freeze shudhu shekhan thekei shuru hote pare. PIN bodlan, ar PIN ba OTP kauke diben na.',
-    bn: 'আপনার রিপোর্ট সংরক্ষণ করা হয়েছে, আপনার ব্যাংকের ফ্রড অফিসাররা এটি পড়তে পারবেন। এই পেজ থেকে টাকা ফ্রিজ করা যায় না। এখনই ব্যাংকের নিজস্ব অ্যাপ বা হেল্পলাইনেও জানান, কারণ ফ্রিজ শুধু সেখান থেকেই শুরু হতে পারে। পিন বদলান, আর পিন বা ওটিপি কাউকে দেবেন না।',
-  },
-  REPORT_ASK_ID: {
-    en: 'If you have the transaction ID, please write it here. It helps the officers find the payment.',
-    banglish: 'Transaction ID thakle ekhane likhun. Officer-ra tate payment ta khuje pabe.',
-    bn: 'ট্রানজেকশন আইডি থাকলে এখানে লিখুন। এতে অফিসাররা পেমেন্টটি খুঁজে পাবেন।',
-  },
-  REPORT_FREEZE: {
-    en: 'We saved your request, and your bank\'s fraud officers can read it here. This page cannot check or lift a freeze, because it cannot prove that the account is yours. Please write from your bank\'s own app, and have proof ready of where the money came from.',
-    banglish: 'Apnar onurodh shongrokkhon kora hoyeche, apnar bank-er fraud officer-ra eta porte parben. Ei page freeze dekhte ba tulte pare na, karon account ta apnar kina ekhane proman kora jay na. Bank-er nijer app theke likhun, ar taka kotha theke esheche tar proman shathe rakhun.',
-    bn: 'আপনার অনুরোধ সংরক্ষণ করা হয়েছে, আপনার ব্যাংকের ফ্রড অফিসাররা এটি পড়তে পারবেন। এই পেজ ফ্রিজ দেখতে বা তুলতে পারে না, কারণ অ্যাকাউন্টটি আপনার কি না এখানে প্রমাণ করা যায় না। ব্যাংকের নিজস্ব অ্যাপ থেকে লিখুন, আর টাকা কোথা থেকে এসেছে তার প্রমাণ সঙ্গে রাখুন।',
-  },
-  REPORT_MISTAKE: {
-    en: 'This sounds like a payment that you made yourself with a wrong number or amount. That is not a theft, so nobody\'s money can be frozen for it. Please ask your bank to contact the receiver. If someone tricked you, tell us what happened.',
-    banglish: 'Mone hocche payment ta apni nijei korechen, number ba amount bhul chilo. Eta churi na, tai karo taka freeze kora jabe na. Bank-ke bolun receiver-er shathe jogajog korte. Keu thokiye thakle ki hoyeche likhun.',
-    bn: 'মনে হচ্ছে পেমেন্টটি আপনি নিজেই করেছেন, নম্বর বা টাকার অঙ্ক ভুল ছিল। এটি চুরি নয়, তাই কারও টাকা ফ্রিজ করা যাবে না। ব্যাংককে বলুন প্রাপকের সঙ্গে যোগাযোগ করতে। কেউ ঠকিয়ে থাকলে কী হয়েছে লিখুন।',
-  },
-  REPORT_WITHDRAWN: {
-    en: 'Thank you for telling us. We noted here that it was not a theft. If you also reported it to your bank, please tell them too.',
-    banglish: 'Janano-r jonno dhonnobad. Eta churi chilo na, amra ekhane likhe rekhechi. Bank-eo report kore thakle tader-o janan.',
-    bn: 'জানানোর জন্য ধন্যবাদ। এটি চুরি ছিল না, আমরা এখানে লিখে রেখেছি। ব্যাংকেও রিপোর্ট করে থাকলে তাদেরও জানান।',
-  },
-  REPORT_ACCOUNT: {
-    en: 'This page cannot show balances or other account details, because it cannot prove whose account it is. Please look in your bank\'s own app.',
-    banglish: 'Ei page balance ba account-er kono tottho dekhate pare na, karon account ta kar ekhane proman kora jay na. Bank-er nijer app-e dekhun.',
-    bn: 'এই পেজ ব্যালেন্স বা অ্যাকাউন্টের কোনো তথ্য দেখাতে পারে না, কারণ অ্যাকাউন্টটি কার তা এখানে প্রমাণ করা যায় না। ব্যাংকের নিজস্ব অ্যাপে দেখুন।',
-  },
-  REPORT_UNCLEAR: {
-    en: 'We saved your message, but we are not sure what happened. Did money leave your account without your permission, or did someone trick you into sending it? Please write what happened, the amount and the time.',
-    banglish: 'Apnar message peyechi, kintu ki hoyeche thik bujhini. Apnar onumoti chara taka geche, naki keu thokiye pathate baddho koreche? Ki hoyeche, koto taka ar kokhon, likhun.',
-    bn: 'আপনার বার্তা পেয়েছি, কিন্তু কী হয়েছে ঠিক বুঝিনি। আপনার অনুমতি ছাড়া টাকা গেছে, নাকি কেউ ঠকিয়ে পাঠাতে বাধ্য করেছে? কী হয়েছে, কত টাকা আর কখন, লিখুন।',
-  },
   NO_ANSWER: {
     en: 'We do not have a confirmed answer to this. Please contact your bank\'s help desk.',
     banglish: 'Er nishchit uttor amader kache nei. Apnar bank-er help desk-e jogajog korun.',
