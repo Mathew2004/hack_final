@@ -1,6 +1,6 @@
 # City API contract
 
-Read from the Test Runner's public docs (`http://localhost:12027/docs`, "Byte City API" version 1) on 1 January 2027. This answers the questions in [V2 §2](../plan/V2.md#2-what-the-city-api-allows).
+Read from the Test Runner's public docs (`http://localhost:12027/docs`, "Byte City API" version 1) and its API reference (`http://localhost:12027/API.md`) on 1 January 2027. This answers the questions in [V2 §2](../plan/V2.md#2-what-the-city-api-allows).
 
 **Source:** the published API docs only. No run has been played yet, so behaviour marked "check in a run" is still unproven.
 
@@ -17,11 +17,11 @@ Read from the Test Runner's public docs (`http://localhost:12027/docs`, "Byte Ci
 | The nine ask values? | `TRANSACTION_ID`, `AMOUNT_AND_TIME`, `RECIPIENT`, `PAYMENT_PROOF`, `ONE_TIME_CODE`, `RECENT_ACTIVITY`, `POLICE_REPORT`, `HOW_IT_HAPPENED`, `SOURCE_OF_MONEY` |
 | What does an unconnected bank return? | Account: `view: LIMITED` with `account_id`, `bank`, `type`, `opened`, `monthly`, `own_freezes`. Transfers: tonight's only, with `dealt_before` in place of `other` and `memo` |
 | Freeze rejection reasons? | See the rejection table |
-| Case outcomes, and reopening? | `RECOVERED`, `PARTIAL`, `LOST`, `REJECTED`, `DUPLICATE`, `RELEASED`, `RELEASE_REFUSED`. Closing is final and there is no reopen |
+| Case outcomes, and reopening? | `RECOVERED`, `PARTIAL`, `LOST`, `REJECTED`, `DUPLICATE`, `RELEASED`, `RELEASE_REFUSED`. Closing is final, and a watch ends with its case. One exception: "a closed case accepts actions again while one of its freezes is under review" |
 | Money type? | Integers, in whole taka |
-| Rate limits? | 10 requests a second for each run, and 10 a second for bank documents outside a run. Over that: `SLOW_DOWN` |
+| Rate limits? | 10 requests a second for each run, and 10 a second for bank documents outside a run. Over that: `429 SLOW_DOWN` |
 
-Bank IDs confirmed: `BCB`, `DOEL`, `NEON`, `OHB`, `SKY`. The docs' examples use the prefixes `BC-`, `DW-` and `NB-`. `OH-` and `SK-` come from the brief only.
+Bank IDs confirmed: `BCB`, `DOEL`, `NEON`, `OHB`, `SKY`. The API reference confirms the account prefixes `BC-`, `DW-`, `NB-`, `OH-` and `SK-`.
 
 ## Requests
 
@@ -40,7 +40,7 @@ Base path `/v1`, with `Authorization: Bearer <CITY_KEY>` on every request.
 | `GET /runs/{run}/freezes/{freeze}` | `STARTING`, `ACTIVE`, `UNDER_REVIEW`, `LAPSED` or `RELEASED` |
 | `GET /runs/{run}/files/{file}` | A caller's PDF |
 | `GET /runs/{run}/transfers/{transfer}` | One transfer. `CASH` can stand in place of an account |
-| `GET /runs/{run}/accounts/{account}` | Owner, age, balance, freezes, up to 7 monthly totals |
+| `GET /runs/{run}/accounts/{account}` | Owner, age, balance, up to 7 monthly totals, and freezes, including those from an earlier shift |
 | `GET /runs/{run}/accounts/{account}/transfers?from=&to=` | Newest first, 200 at most. Use `from` and `to` for older ones |
 | `POST /runs/{run}/messages/{message}/reply` | Answer with no case. Takes no city time |
 | `POST /runs/{run}/cases` | Open a case with one or more `message_ids` |
@@ -61,7 +61,9 @@ Base path `/v1`, with `Authorization: Bearer <CITY_KEY>` on every request.
 | `SEND_CODE` | 1 | `account_id`. Returns the registered `phone` and the `code`. Then ask for `ONE_TIME_CODE` |
 | `LIST_REQUESTS` | 1 | None |
 
-**Evidence IDs:** `TX-` transfer that reached the account, an account ID already looked up in this run, `ST-` caller statement, `AP-` approval, `F-` caller file.
+**Evidence IDs:** `TX-` transfer that reached the account, an account ID already looked up in this run, `ST-` caller statement, `AP-` approval, `F-` caller file. Evidence lasts the whole run, but statements and police reports count only in the case of the caller who gave them. The first message (`MSG-`) is not a statement.
+
+**A freeze result** has `freeze_id` and `kind`. `renewed: true` means that the bank extended an earlier temporary freeze, so it is not new money.
 
 **An `ASK_CALLER` result** is `AVAILABLE`, `LATER` or `NONE`. After `LATER`, a `CALLER_UPDATE` follows if the caller gets it.
 
@@ -83,7 +85,7 @@ Base path `/v1`, with `Authorization: Bearer <CITY_KEY>` on every request.
 | Answer | Meaning | Our response |
 |---|---|---|
 | `503 BANK_UNAVAILABLE` | "The request did not happen" | Safe to send again |
-| `504 BANK_TIMEOUT` | "May or may not have worked" | Mark `unknown`, keep the amount reserved, settle it first |
+| `504 BANK_TIMEOUT` | "May or may not have worked". It returns no `action_id` | Mark `unknown`, keep the amount reserved, settle it first. Look for the action in the run's case list |
 | `409 MESSAGE_IN_CASE` | Includes the `case_id` that has it | Settles an unanswered "open case" |
 | `409 CASE_CLOSED` | Already closed | Settles an unanswered "close case" |
 | `403 BANK_NOT_CONNECTED` | Only a connected bank can do this | Don't retry. Freeze requests still work there, according to the overview |
@@ -98,12 +100,15 @@ Sent to our one URL with the same bearer key. Without a `200` within 5 seconds, 
 
 `CONNECTION_CHECK` is outside any run. The docs' example uses `run_id: R-0` and `n: 0`, so a repeat may look like a duplicate. Just answer 200.
 
-## What this means for the V2 design
+## What this means for the design
+
+V3 holds the current rules. These notes explain where they come from.
 
 - **Unknown freeze (V2 §5):** resend with the same key, but confirm with `LIST_REQUESTS`, because the key is only honoured "if the bank recognises" it.
 - **Partial release (V2 §7):** `RELEASE_FREEZE` takes no amount. Releasing only the unsupported part would mean releasing and freezing again, which leaves a gap.
 - **End of run:** a freeze that is still temporary or under review at the end "doesn't count". Confirm or release before `ends_at`.
-- **Closing:** it is final, and a temporary freeze still lapses afterwards. Settle freezes before closing.
+- **Closing:** it is final, and a temporary freeze still lapses afterwards. Settle temporary freezes before closing. `FREEZE_LAPSED` is not sent for freezes that end with the run.
+- **Release from another case:** `FREEZE_NOT_FOUND` says "no freeze with this id in this run", so freezes are looked up by run. Check in a run whether a different case may release one.
 - **Rate limit:** 10 requests a second for each run needs a limiter shared by all workers, with freezes ahead of lookups.
 - **SIM swap sign:** accounts at connected banks show `sim_changed`. V2 §7 uses it as support for a theft claim.
 
@@ -112,5 +117,4 @@ Sent to our one URL with the same bearer key. Without a `200` within 5 seconds, 
 - Whether each bank honours `Idempotency-Key` after a `504`
 - How long temporary freezes last, compared with the bank documents
 - Whether `LIST_REQUESTS` shows a request that timed out
-- The prefixes `OH-` and `SK-`
-- The HTTP status that comes with `SLOW_DOWN`
+- The remaining questions in [V3 §2](../plan/V3.md#2-what-the-city-api-allows)

@@ -3,10 +3,10 @@
 ## Where to start
 
 1. Verify the runner contract against its public docs using [V3 §2](../plan/V3.md#2-what-the-city-api-allows). Record the answers in `docs/CONTRACT.md`. Keep real payloads, secrets and team details out of the repository.
-2. **Started.** Runs, bank connections, events and jobs exist. Add further migrations using the existing [PostgreSQL roles](../ops/postgres/README.md). Keep schema changes separate from server startup. Test against a disposable database.
+2. **Started.** Runs, bank connections, events, jobs and a minimal `actions` table exist. Apply migration `0001` before releasing this code, because ingress reads the new `generation` column. Add further migrations using the existing [PostgreSQL roles](../ops/postgres/README.md). Keep schema changes separate from server startup. Test against a disposable database.
 3. **Done with a fake City.** Ingress, queue, replay and bank connection work. Next, register with the runner and repeat on `test-1`.
 4. Add a handler in `events/handlers.js` for each remaining event kind. Until then its jobs wait as `READY`. Every handler must be safe to run twice. A job lease lasts 15 s and is not extended, so add renewal before any handler can take longer, such as one that calls a model.
-   When the `actions` table exists, use it to spot an answer to `ONE_TIME_CODE`. Ingress now removes only bare 4 to 8 digit answers, so a code inside a sentence would be stored, encrypted. Never automatically retry a transaction that performs network I/O.
+   Save every action in `actions` with its City ID. Ingress reads `request.info` there and removes only answers to `ONE_TIME_CODE`. For an unknown action it still removes a bare 4 to 8 digit answer, which may be an amount, so the handler must read that answer again from the City. Never automatically retry a transaction that performs network I/O.
 5. Add features against the [V3 schedule and checks](../plan/V3.md#12-checks-before-submitting). Each feature needs its own real tests. Keep integration tests disconnected from live City and model endpoints by default.
 
 ## Code map
